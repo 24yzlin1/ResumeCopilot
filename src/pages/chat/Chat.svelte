@@ -1,17 +1,20 @@
-<script lang="ts">
+﻿<script lang="ts">
+  import { onMount } from "svelte";
   import { RiRobot2Line } from "remixicon-svelte";
   import { push, router } from "svelte-spa-router";
 
+  import type { PendingReplyState } from "$shared/chat";
   import { createChat, getChat, sendChatMessage } from "@/common/api/chats";
   import type { ChatMessage } from "@/common/api/types";
   import { conversations } from "@/common/stores/conversations.svelte";
-  import { profile } from "@/common/stores/profile.svelte";
+  import { profileStore } from "@/common/stores/profile.svelte";
   import * as Avatar from "$lib/components/ui/avatar";
   import * as Bubble from "$lib/components/ui/bubble";
   import * as Message from "$lib/components/ui/message";
   import * as Tabs from "$lib/components/ui/tabs";
 
   import Composer from "./Composer.svelte";
+  import PendingReply from "./PendingReply.svelte";
   import StatsTab from "./StatsTab.svelte";
   import TraceTab from "./TraceTab.svelte";
 
@@ -20,9 +23,18 @@
   let { params }: { params?: Record<string, string> | null } = $props();
 
   const chatId = $derived(params?.chatId);
-  const userInitial = $derived(profile.username.slice(0, 1));
+  const displayName = $derived(profileStore.activeProfile?.name ?? "朋友");
+  const userInitial = $derived(displayName.slice(0, 1));
 
   let messages = $state<ChatMessage[]>([]);
+  // The in-flight reply lives outside `messages` so a partial answer can never
+  // pollute the committed conversation list.
+  let pendingReply = $state<PendingReplyState | null>(null);
+  let abortController: AbortController | undefined;
+
+  onMount(() => {
+    void profileStore.load();
+  });
 
   function resolveGreeting(): string {
     const hour = new Date().getHours();
@@ -128,6 +140,11 @@
       return;
     }
 
+    // TODO(owner D): drive pendingReply through streamChatReply and commit the
+    // final assistant message on done; keep this controller for the stop button.
+    abortController?.abort();
+    abortController = undefined;
+
     if (chatId === undefined) {
       void startChat(message);
       return;
@@ -166,7 +183,7 @@
       >
         <h1 class={["text-2xl", "font-semibold"]}>接下来想做什么？</h1>
         <p class={["text-muted-foreground", "text-sm"]}>
-          {profile.username}，{greeting}。今天想从哪份简历开始？先把目标岗位聊清楚，剩下的慢慢来。
+          {displayName}，{greeting}。今天想从哪份简历开始？先把目标岗位聊清楚，剩下的慢慢来。
         </p>
       </div>
     </div>
@@ -216,6 +233,9 @@
             </Message.Content>
           </Message.Root>
         {/each}
+        {#if pendingReply !== null}
+          <PendingReply reply={pendingReply} />
+        {/if}
       </Message.Group>
     </div>
     <Composer onSend={handleSend} />

@@ -10,6 +10,7 @@ export default defineConfig({
     alias: {
       "@": path.resolve("./src"),
       $lib: path.resolve("./src/lib"),
+      $shared: path.resolve("./shared"),
     },
   },
   build: {

@@ -1,0 +1,143 @@
+import type { ChatStreamEvent } from "$shared/chat";
+import { ResponseCode, type ResponseEnvelope } from "$shared/response";
+
+import { endpoints } from "./endpoints";
+import { API_BASE_URL, ApiError } from "./rest-client";
+
+export interface StreamChatReplyOptions {
+  chatId: string;
+  message: string;
+  signal?: AbortSignal;
+  onEvent: (event: ChatStreamEvent) => void;
+}
+
+function isAbortError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "name" in error &&
+    (error as { name?: unknown }).name === "AbortError"
+  );
+}
+
+function parseSseFrame(frame: string): ChatStreamEvent | undefined {
+  let eventName = "";
+  const dataLines: string[] = [];
+
+  for (const line of frame.split("\n")) {
+    if (line.startsWith("event:")) {
+      eventName = line.slice("event:".length).trim();
+      continue;
+    }
+
+    if (line.startsWith("data:")) {
+      dataLines.push(line.slice("data:".length).trimStart());
+    }
+  }
+
+  if (eventName.length === 0 || dataLines.length === 0) {
+    return undefined;
+  }
+
+  try {
+    return {
+      event: eventName,
+      data: JSON.parse(dataLines.join("\n")),
+    } as ChatStreamEvent;
+  } catch {
+    return undefined;
+  }
+}
+
+// TODO(owner B): implement POST /api/chats/:chatId/stream with this event contract.
+// TODO(owner D): call this from Chat.svelte and wire the stop button to the abort signal.
+export async function streamChatReply(
+  options: StreamChatReplyOptions,
+): Promise<void> {
+  let response: Response;
+
+  try {
+    response = await fetch(
+      `${API_BASE_URL}${endpoints.chatStream(options.chatId)}`,
+      {
+        method: "POST",
+        headers: {
+          Accept: "text/event-stream",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ message: options.message }),
+        signal: options.signal,
+      },
+    );
+  } catch (error) {
+    if (isAbortError(error)) {
+      return;
+    }
+
+    throw new ApiError(0, ResponseCode.INTERNAL_ERROR, "网络请求失败");
+  }
+
+  const contentType = response.headers.get("content-type") ?? "";
+
+  if (!contentType.includes("text/event-stream")) {
+    const envelope = (await response.json().catch(() => undefined)) as
+      ResponseEnvelope<null> | undefined;
+
+    throw new ApiError(
+      response.status,
+      envelope?.code ?? ResponseCode.INTERNAL_ERROR,
+      envelope?.message ?? "stream unavailable",
+    );
+  }
+
+  const reader = response.body?.getReader();
+
+  if (reader === undefined) {
+    throw new ApiError(
+      response.status,
+      ResponseCode.INTERNAL_ERROR,
+      "stream unavailable",
+    );
+  }
+
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+
+      if (done) {
+        break;
+      }
+
+      buffer += decoder.decode(value, { stream: true });
+
+      const frames = buffer.split("\n\n");
+
+      buffer = frames.pop() ?? "";
+
+      for (const frame of frames) {
+        const event = parseSseFrame(frame);
+
+        if (event !== undefined) {
+          options.onEvent(event);
+        }
+      }
+    }
+
+    const tail = parseSseFrame(buffer);
+
+    if (tail !== undefined) {
+      options.onEvent(tail);
+    }
+  } catch (error) {
+    if (isAbortError(error)) {
+      return;
+    }
+
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+}

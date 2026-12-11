@@ -27,6 +27,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@internationalized/date": "^3.12.4",
+    "@shadcn-svelte/primitives": "^0.0.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@tailwindcss/typography": "^0.5.20",
     "@tailwindcss/vite": "^4.3.5",
@@ -44,6 +45,7 @@
     "prettier-plugin-svelte": "^4.2.0",
     "remixicon-svelte": "^0.0.5",
     "shadcn-svelte": "^1.8.2",
+    "shiki": "^3.23.0",
     "svelte": "^5.60.2",
     "svelte-check": "^4.7.9",
     "svelte-eslint-parser": "^1.13.0",

@@ -9,7 +9,7 @@ export const routes = {
   "/chat/:chatId": Chat,
   "/chat/:chatId/trace": Chat,
   "/chat/:chatId/stats": Chat,
-  "/interview/:interviewId?": Interview,
+  "/interview": Interview,
   "/memory": Memory,
   "/profile": Profile,
 };

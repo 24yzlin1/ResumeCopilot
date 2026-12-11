@@ -1,38 +1,29 @@
-<script lang="ts">
-  import { RiAddLine, RiFilter3Line, RiSearchLine } from "remixicon-svelte";
+﻿<script lang="ts">
+  import { RiAddLine, RiMicLine } from "remixicon-svelte";
 
   import { Button } from "$lib/components/ui/button";
+  import * as Empty from "$lib/components/ui/empty";
 </script>
 
 <div class={["flex", "h-full", "flex-col"]}>
   <div
     class={["flex", "h-9", "shrink-0", "items-center", "justify-end", "px-6"]}
   >
-    <div class={["flex", "items-center", "gap-2"]}>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label="搜索面试"
-        title="搜索面试"
-      >
-        <RiSearchLine />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label="筛选面试"
-        title="筛选面试"
-      >
-        <RiFilter3Line />
-      </Button>
-      <Button size="sm">
-        <RiAddLine />
-        新建面试
-      </Button>
-    </div>
+    <Button>
+      <RiAddLine />
+      新建面试
+    </Button>
   </div>
 
-  <div class={["flex-1", "overflow-y-auto"]}>
-    <!-- TODO: build the mock interview page. -->
-  </div>
+  <Empty.Root>
+    <Empty.Media variant="icon">
+      <RiMicLine />
+    </Empty.Media>
+    <Empty.Title>还没有面试任务</Empty.Title>
+    <Empty.Description>
+      选好求职档案和岗位，开始一场模拟面试。
+    </Empty.Description>
+  </Empty.Root>
 </div>
+
+<!-- TODO(owner E): open the creation flow from the top bar button. -->

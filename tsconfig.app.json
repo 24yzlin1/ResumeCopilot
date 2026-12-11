@@ -14,8 +14,10 @@
       "@": ["./src"],
       "@/*": ["./src/*"],
       "$lib": ["./src/lib"],
-      "$lib/*": ["./src/lib/*"]
+      "$lib/*": ["./src/lib/*"],
+      "$shared": ["./shared"],
+      "$shared/*": ["./shared/*"]
     }
   },
-  "include": ["src/**/*.ts", "src/**/*.svelte"]
+  "include": ["src/**/*.ts", "src/**/*.svelte", "shared/**/*.ts"]
 }

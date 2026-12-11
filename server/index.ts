@@ -5,16 +5,17 @@ import express, {
   type RequestHandler,
   type Response,
 } from "express";
-import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createServer as createViteServer, type ViteDevServer } from "vite";
 import { readRuntimeConfig } from "./config-store.js";
-import { readJsonFile, writeJsonFile } from "./json-store.js";
-import { appendJsonlFile, readJsonlFile } from "./jsonl-store.js";
+import {
+  createApiNotFoundHandler,
+  createErrorHandler,
+} from "./error-handling.js";
 import { mastra } from "./mastra/index.js";
-import { resolveDataDir } from "./resolve-data-dir.js";
+import { registerApiRoutes } from "./routes/index.js";
 
 // Local development may override provider settings through .env.
 if (existsSync(".env")) {
@@ -25,74 +26,6 @@ const apiPrefix = "/api";
 const agentPrefix = "/api/agent";
 const maxPortAttempts = 10;
 const isProduction = process.env.NODE_ENV === "production";
-const chatsFileName = "chats.json";
-const chatTitleMaxLength = 40;
-
-type ChatRole = "user" | "assistant";
-
-type ChatMessage = {
-  id: string;
-  role: ChatRole;
-  content: string;
-  createdAt: string;
-};
-
-type ChatRecord = {
-  id: string;
-  title: string;
-  createdAt: string;
-};
-
-type ChatDetail = ChatRecord & {
-  messages: ChatMessage[];
-};
-
-function createChatMessage(role: ChatRole, content: string): ChatMessage {
-  return {
-    id: randomUUID(),
-    role,
-    content,
-    createdAt: new Date().toISOString(),
-  };
-}
-
-function toChatRecord(chat: ChatRecord): ChatRecord {
-  return { id: chat.id, title: chat.title, createdAt: chat.createdAt };
-}
-
-function messagesPath(chatId: string): string {
-  return join(resolveDataDir(), "chats", `${chatId}.jsonl`);
-}
-
-async function readChats(): Promise<ChatRecord[]> {
-  const chats = await readJsonFile<ChatRecord[]>(
-    join(resolveDataDir(), chatsFileName),
-    [],
-  );
-
-  return chats.map(toChatRecord);
-}
-
-async function writeChats(chats: ChatRecord[]): Promise<void> {
-  await writeJsonFile(join(resolveDataDir(), chatsFileName), chats);
-}
-
-async function readChatMessages(chatId: string): Promise<ChatMessage[]> {
-  return readJsonlFile<ChatMessage>(messagesPath(chatId));
-}
-
-function readMessageText(body: unknown): string {
-  if (
-    typeof body === "object" &&
-    body !== null &&
-    "message" in body &&
-    typeof (body as { message?: unknown }).message === "string"
-  ) {
-    return (body as { message: string }).message.trim();
-  }
-
-  return "";
-}
 
 function isErrorWithCode(error: unknown, code: string): boolean {
   if (typeof error !== "object" || error === null || !("code" in error)) {
@@ -147,94 +80,16 @@ function createSpaFallbackHandler(
 export async function createApp(): Promise<Express> {
   const app = express();
 
-  // Registration order is fixed: JSON parser, then Mastra, then Vite, then SPA fallback.
-  // Middleware registered after init() does not apply to Mastra routes.
+  // Registration order is fixed: JSON parser, then Mastra, then business API
+  // routes, then the API not-found handler, then Vite, then the API error
+  // handler. Middleware registered after init() does not apply to Mastra routes.
   app.use(express.json({ limit: "10mb" }));
 
   const mastraServer = new MastraServer({ app, mastra, prefix: agentPrefix });
   await mastraServer.init();
 
-  app.get(`${apiPrefix}/health`, (_request: Request, response: Response) => {
-    response.json({ status: "ok" });
-  });
-
-  app.get(
-    `${apiPrefix}/chats`,
-    async (_request: Request, response: Response) => {
-      const chats = await readChats();
-
-      response.json(chats);
-    },
-  );
-
-  app.get(
-    `${apiPrefix}/chats/:chatId`,
-    async (request: Request, response: Response) => {
-      const chats = await readChats();
-      const chat = chats.find((item) => item.id === request.params.chatId);
-
-      if (chat === undefined) {
-        response.status(404).json({ error: "chat not found" });
-        return;
-      }
-
-      const detail: ChatDetail = {
-        ...chat,
-        messages: await readChatMessages(chat.id),
-      };
-
-      response.json(detail);
-    },
-  );
-
-  app.post(
-    `${apiPrefix}/chats`,
-    async (request: Request, response: Response) => {
-      const message = readMessageText(request.body);
-
-      if (message.length === 0) {
-        response.status(400).json({ error: "message is required" });
-        return;
-      }
-
-      const chats = await readChats();
-      const chat: ChatRecord = {
-        id: randomUUID(),
-        title: message.slice(0, chatTitleMaxLength),
-        createdAt: new Date().toISOString(),
-      };
-      const chatMessage = createChatMessage("user", message);
-
-      await appendJsonlFile(messagesPath(chat.id), chatMessage);
-      await writeChats([chat, ...chats]);
-      response.status(201).json({ ...chat, messages: [chatMessage] });
-    },
-  );
-
-  app.post(
-    `${apiPrefix}/chats/:chatId/messages`,
-    async (request: Request, response: Response) => {
-      const message = readMessageText(request.body);
-
-      if (message.length === 0) {
-        response.status(400).json({ error: "message is required" });
-        return;
-      }
-
-      const chats = await readChats();
-      const chat = chats.find((item) => item.id === request.params.chatId);
-
-      if (chat === undefined) {
-        response.status(404).json({ error: "chat not found" });
-        return;
-      }
-
-      const chatMessage = createChatMessage("user", message);
-
-      await appendJsonlFile(messagesPath(chat.id), chatMessage);
-      response.status(201).json(chatMessage);
-    },
-  );
+  registerApiRoutes(app);
+  app.use(createApiNotFoundHandler());
 
   let viteDevServer: ViteDevServer | undefined;
 
@@ -249,6 +104,7 @@ export async function createApp(): Promise<Express> {
   }
 
   app.use(createSpaFallbackHandler(viteDevServer));
+  app.use(createErrorHandler());
 
   return app;
 }
