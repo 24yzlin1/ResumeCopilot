@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { RiVideoOnLine } from "remixicon-svelte";
 
-  import { startCameraPreview, stopCameraStream } from "$lib/media/camera";
+  import { startCameraPreview, stopCameraStream } from "@/common/media/camera";
   import * as AspectRatio from "$lib/components/ui/aspect-ratio";
 
   let videoElement = $state<HTMLVideoElement | null>(null);

@@ -93,12 +93,12 @@ Owner：E (按钮与状态)、D (Composer 语音模式绑定)、C (当前题目�
 
 - [x] `GET/POST /api/interviews`、`GET /api/interviews/:id`、`end` 骨架
 - [x] 单档案 id 写入 InterviewRecord
-- [ ] 创建时生成第一题
-- [ ] `POST /answers`：接收回答、四维评分、下一题
-- [ ] `POST /end`：summary、薄弱点、问答记录
-- [ ] 评分结构化输出与 Zod schema
+- [x] 创建时生成第一题
+- [x] `POST /answers`：接收回答、四维评分、下一题
+- [x] `POST /end`：summary、薄弱点、问答记录
+- [x] 评分结构化输出与 Zod schema
 - [ ] 面试记忆写回
-- [ ] 无 paused 状态、无 pause/resume 接口
+- [x] 无 paused 状态、无 pause/resume 接口
 
 **负责文件**
 `server/routes/interviews.ts`、`server/interview-store.ts`、`shared/interview.ts`、`server/mastra/workflows/**`、`src/common/api/interviews.ts`
@@ -178,7 +178,7 @@ F 可按实际情况写自动化测试用例；F1/F2/F3 分别负责测试、报
 - [x] P0：A 设置页与配置覆盖、旧多档案清理
 - [ ] P0：A 档案改名 / 加载错误态
 - [ ] P0：B 聊天流式回复
-- [ ] P0：C 出题 / 回答 / 评分 / 结束
+- [x] P0：C 出题 / 回答 / 评分 / 结束
 - [ ] P0：E 过程页 + 播放题目 + 语音模式 + 结束
 - [ ] P1：A 上传与文件列表
 - [ ] P1：B 记忆写入 / 展示

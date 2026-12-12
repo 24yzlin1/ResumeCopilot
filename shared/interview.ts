@@ -4,14 +4,25 @@ import { z } from "zod";
 const nonemptyText = z.string().trim().min(1);
 const scoreValue = z.number().min(0).max(100);
 
-export const runStatusSchema = z.enum(["idle", "running", "scoring", "done", "aborted"]);
+export const runStatusSchema = z.enum([
+  "idle",
+  "running",
+  "scoring",
+  "done",
+  "aborted",
+]);
 export const interviewScoreSchema = z.object({
   logic: scoreValue,
   expression: scoreValue,
   roleMatch: scoreValue,
   star: scoreValue,
 });
-export const interviewStepStatusSchema = z.enum(["pending", "asked", "scoring", "scored"]);
+export const interviewStepStatusSchema = z.enum([
+  "pending",
+  "asked",
+  "scoring",
+  "scored",
+]);
 export const interviewQuestionSchema = z.object({
   topic: nonemptyText,
   question: nonemptyText,

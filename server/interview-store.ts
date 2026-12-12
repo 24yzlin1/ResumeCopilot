@@ -1,6 +1,9 @@
 import { join } from "node:path";
 import { z } from "zod";
-import { interviewRecordSchema, type InterviewRecord } from "../shared/interview.js";
+import {
+  interviewRecordSchema,
+  type InterviewRecord,
+} from "../shared/interview.js";
 import { readJsonFile, writeJsonFile } from "./json-store.js";
 import { resolveDataDir } from "./resolve-data-dir.js";
 
@@ -9,10 +12,14 @@ function interviewsFilePath(): string {
 }
 
 export async function readInterviews(): Promise<InterviewRecord[]> {
-  return z.array(interviewRecordSchema).parse(await readJsonFile<unknown>(interviewsFilePath(), []));
+  return z
+    .array(interviewRecordSchema)
+    .parse(await readJsonFile<unknown>(interviewsFilePath(), []));
 }
 
-export async function writeInterviews(interviews: InterviewRecord[]): Promise<void> {
+export async function writeInterviews(
+  interviews: InterviewRecord[],
+): Promise<void> {
   await writeJsonFile(interviewsFilePath(), interviews);
 }
 
