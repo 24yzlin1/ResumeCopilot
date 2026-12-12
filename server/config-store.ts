@@ -1,20 +1,10 @@
 import { join } from "node:path";
+
+import type { RuntimeConfig } from "../shared/config.js";
 import { readJsonFile, writeJsonFile } from "./json-store.js";
 import { resolveDataDir } from "./resolve-data-dir.js";
 
-export type RuntimeConfig = {
-  provider: string;
-  baseUrl: string;
-  model: string;
-  apiKey: string;
-  temperature: number;
-  maxSteps: number;
-  port: number;
-  textToSpeechEnabled: boolean;
-  speechToTextLanguage: string;
-  memoryReferenceEnabled: boolean;
-  maskingEnabled: boolean;
-};
+export type { RuntimeConfig } from "../shared/config.js";
 
 // Provider, base URL, model and key have no defaults on purpose: they come from
 // config.json or environment overrides, and the settings page fills them in.

@@ -11,7 +11,7 @@ export interface SseStream {
 }
 
 // TODO(owner B): use this stream from the chat SSE route.
-// TODO(owner C): use this stream from the interview resume route.
+// TODO(owner C): use this stream from the interview answers route.
 export function createSseStream(response: Response): SseStream {
   response.status(200);
   response.setHeader("Content-Type", "text/event-stream");

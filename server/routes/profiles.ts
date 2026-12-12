@@ -4,7 +4,12 @@ import { randomUUID } from "node:crypto";
 import type { ProfileRecord } from "../../shared/profile.js";
 import { ResponseCode } from "../../shared/response.js";
 import { sendFailure, sendSuccess } from "../response.js";
-import { readProfiles, writeProfiles } from "../profile-store.js";
+import {
+  ensureCurrentProfile,
+  readProfiles,
+  writeCurrentProfile,
+  writeProfiles,
+} from "../profile-store.js";
 
 const apiPrefix = "/api";
 
@@ -39,8 +44,41 @@ function readProfileFields(body: unknown): ProfileFields | undefined {
   return fields;
 }
 
-// TODO(owner D): drive profileStore.activeId from these endpoints once the frontend store lands.
+// TODO(owner A): remove the legacy multi-profile endpoints after clients move
+// to the single-profile /api/profile endpoints.
 export function registerProfileRoutes(app: Express): void {
+  app.get(`${apiPrefix}/profile`, async (_request, response) => {
+    sendSuccess(response, await ensureCurrentProfile());
+  });
+
+  app.put(`${apiPrefix}/profile`, async (request, response) => {
+    const fields = readProfileFields(request.body);
+
+    if (
+      fields === undefined ||
+      (fields.name !== undefined && fields.name.length === 0)
+    ) {
+      sendFailure(
+        response,
+        ResponseCode.INVALID_REQUEST,
+        "profile body is invalid",
+      );
+      return;
+    }
+
+    const current = await ensureCurrentProfile();
+    const updated: ProfileRecord = {
+      ...current,
+      name: fields.name ?? current.name,
+      targetRole: fields.targetRole ?? current.targetRole,
+      resumeVersion: fields.resumeVersion ?? current.resumeVersion,
+      updatedAt: new Date().toISOString(),
+    };
+
+    await writeCurrentProfile(updated);
+    sendSuccess(response, updated);
+  });
+
   app.get(`${apiPrefix}/profiles`, async (_request, response) => {
     sendSuccess(response, await readProfiles());
   });

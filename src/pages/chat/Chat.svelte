@@ -1,11 +1,11 @@
 ﻿<script lang="ts">
-  import { onMount } from "svelte";
   import { RiRobot2Line } from "remixicon-svelte";
   import { push, router } from "svelte-spa-router";
 
   import type { PendingReplyState } from "$shared/chat";
   import { createChat, getChat, sendChatMessage } from "@/common/api/chats";
   import type { ChatMessage } from "@/common/api/types";
+  import UserAvatar from "@/common/components/UserAvatar.svelte";
   import { conversations } from "@/common/stores/conversations.svelte";
   import { profileStore } from "@/common/stores/profile.svelte";
   import * as Avatar from "$lib/components/ui/avatar";
@@ -13,28 +13,24 @@
   import * as Message from "$lib/components/ui/message";
   import * as Tabs from "$lib/components/ui/tabs";
 
-  import Composer from "./Composer.svelte";
+  import Composer from "@/common/components/Composer.svelte";
+
   import PendingReply from "./PendingReply.svelte";
   import StatsTab from "./StatsTab.svelte";
   import TraceTab from "./TraceTab.svelte";
 
   type ChatTab = "chat" | "trace" | "stats";
 
-  let { params }: { params?: Record<string, string> | null } = $props();
+  const { params }: { params?: Record<string, string> | null } = $props();
 
   const chatId = $derived(params?.chatId);
-  const displayName = $derived(profileStore.activeProfile?.name ?? "朋友");
-  const userInitial = $derived(displayName.slice(0, 1));
+  const displayName = $derived(profileStore.profile?.name.trim() || "用户");
 
   let messages = $state<ChatMessage[]>([]);
   // The in-flight reply lives outside `messages` so a partial answer can never
   // pollute the committed conversation list.
-  let pendingReply = $state<PendingReplyState | null>(null);
+  const pendingReply = $state<PendingReplyState | null>(null);
   let abortController: AbortController | undefined;
-
-  onMount(() => {
-    void profileStore.load();
-  });
 
   function resolveGreeting(): string {
     const hour = new Date().getHours();
@@ -212,15 +208,15 @@
         {#each messages as entry (entry.id)}
           <Message.Root align={entry.role === "user" ? "end" : "start"}>
             <Message.Avatar>
-              <Avatar.Root>
-                {#if entry.role === "user"}
-                  <Avatar.Fallback>{userInitial}</Avatar.Fallback>
-                {:else}
+              {#if entry.role === "user"}
+                <UserAvatar name={displayName} />
+              {:else}
+                <Avatar.Root>
                   <Avatar.Fallback>
                     <RiRobot2Line class="size-4" />
                   </Avatar.Fallback>
-                {/if}
-              </Avatar.Root>
+                </Avatar.Root>
+              {/if}
             </Message.Avatar>
             <Message.Content>
               <Bubble.Root

@@ -6,5 +6,5 @@ import { InMemoryStore } from "@mastra/core/storage";
 export const mastra = new Mastra({
   storage: new InMemoryStore(),
   // TODO(owner B): register the resume agent (thread = chatId, resource = profileId).
-  // TODO(owner C): register the interview workflow (suspend/resume, structured output).
+  // TODO(owner C): register the interview workflow (question generation, scoring, review).
 });

@@ -33,12 +33,20 @@ export async function getInterview(
   return request<InterviewRecord>(endpoints.interview(interviewId));
 }
 
-export async function resumeInterview(
+export async function submitAnswer(
   interviewId: string,
-  transcript: string,
+  answer: string,
 ): Promise<InterviewRecord> {
-  return request<InterviewRecord>(endpoints.interviewResume(interviewId), {
+  return request<InterviewRecord>(endpoints.interviewAnswers(interviewId), {
     method: "POST",
-    body: { transcript },
+    body: { answer },
+  });
+}
+
+export async function endInterview(
+  interviewId: string,
+): Promise<InterviewRecord> {
+  return request<InterviewRecord>(endpoints.interviewEnd(interviewId), {
+    method: "POST",
   });
 }

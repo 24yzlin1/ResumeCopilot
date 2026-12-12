@@ -12,11 +12,8 @@
 
 <div
   bind:this={ref}
-  data-slot="card-footer"
-  class={cn(
-    "rounded-b-4xl px-(--card-spacing) [.border-t]:pt-(--card-spacing) flex items-center",
-    className,
-  )}
+  data-slot="panel-title"
+  class={cn("text-sm leading-snug font-medium", className)}
   {...restProps}
 >
   {@render children?.()}

@@ -1,0 +1,78 @@
+// LocalSend alias generator, Chinese locale: random adjective + fruit joined
+// with "的" (source: localsend/app/lib/util/alias_generator.dart).
+const adjectives = [
+  "迷人",
+  "美丽",
+  "巨大",
+  "明亮",
+  "干净",
+  "聪明",
+  "帅气",
+  "可爱",
+  "狡猾",
+  "坚定",
+  "有活力",
+  "高效",
+  "极好",
+  "快速",
+  "不错",
+  "新鲜",
+  "好",
+  "华丽",
+  "伟大",
+  "英俊",
+  "炽热",
+  "善良",
+  "诚实",
+  "神秘",
+  "整洁",
+  "开心",
+  "耐心",
+  "漂亮",
+  "强大",
+  "富有",
+  "秘密",
+  "聪明",
+  "稳固",
+  "特别",
+  "战略性",
+  "强大",
+  "整洁",
+  "智慧",
+];
+
+const fruits = [
+  "苹果",
+  "鳄梨",
+  "香蕉",
+  "黑莓",
+  "蓝莓",
+  "西兰花",
+  "胡萝卜",
+  "樱桃",
+  "椰子",
+  "葡萄",
+  "柠檬",
+  "莴苣",
+  "芒果",
+  "甜瓜",
+  "蘑菇",
+  "洋葱",
+  "橙子",
+  "木瓜",
+  "桃子",
+  "梨",
+  "菠萝",
+  "土豆",
+  "南瓜",
+  "覆盆子",
+  "草莓",
+  "番茄",
+];
+
+export function generateRandomAlias(): string {
+  const adjective = adjectives[Math.floor(Math.random() * adjectives.length)];
+  const fruit = fruits[Math.floor(Math.random() * fruits.length)];
+
+  return `${adjective}的${fruit}`;
+}

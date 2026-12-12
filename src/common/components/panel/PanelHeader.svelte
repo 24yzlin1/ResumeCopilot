@@ -12,9 +12,11 @@
 
 <div
   bind:this={ref}
-  data-slot="card-header"
+  data-slot="panel-header"
   class={cn(
-    "gap-1.5 rounded-t-4xl px-(--card-spacing) [.border-b]:pb-(--card-spacing) group/card-header @container/card-header grid auto-rows-min items-start has-data-[slot=card-action]:grid-cols-[1fr_auto] has-data-[slot=card-description]:grid-rows-[auto_auto]",
+    "grid auto-rows-min items-start gap-1.5",
+    "has-data-[slot=panel-action]:grid-cols-[1fr_auto]",
+    "has-data-[slot=panel-description]:grid-rows-[auto_auto]",
     className,
   )}
   {...restProps}

@@ -2,6 +2,7 @@ import type { Express } from "express";
 
 import { ResponseCode } from "../../shared/response.js";
 import {
+  defaultRuntimeConfig,
   readRuntimeConfig,
   writeRuntimeConfig,
   type RuntimeConfig,
@@ -55,6 +56,13 @@ function readConfigUpdate(body: unknown): Partial<RuntimeConfig> | undefined {
 export function registerConfigRoutes(app: Express): void {
   app.get(`${apiPrefix}/config`, async (_request, response) => {
     sendSuccess(response, await readRuntimeConfig());
+  });
+
+  app.post(`${apiPrefix}/config/reset`, async (_request, response) => {
+    const next: RuntimeConfig = { ...defaultRuntimeConfig };
+
+    await writeRuntimeConfig(next);
+    sendSuccess(response, next);
   });
 
   app.put(`${apiPrefix}/config`, async (request, response) => {

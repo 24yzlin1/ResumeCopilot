@@ -12,8 +12,11 @@
 
 <div
   bind:this={ref}
-  data-slot="card-content"
-  class={cn("px-(--card-spacing)", className)}
+  data-slot="panel"
+  class={cn(
+    "bg-muted text-foreground flex flex-col gap-3 rounded-2xl p-4 text-sm",
+    className,
+  )}
   {...restProps}
 >
   {@render children?.()}

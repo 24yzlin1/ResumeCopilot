@@ -7,14 +7,14 @@
     class: className,
     children,
     ...restProps
-  }: WithElementRef<HTMLAttributes<HTMLParagraphElement>> = $props();
+  }: WithElementRef<HTMLAttributes<HTMLDivElement>> = $props();
 </script>
 
-<p
+<div
   bind:this={ref}
-  data-slot="card-description"
-  class={cn("text-muted-foreground text-sm", className)}
+  data-slot="panel-content"
+  class={cn("min-w-0", className)}
   {...restProps}
 >
   {@render children?.()}
-</p>
+</div>

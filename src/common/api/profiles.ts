@@ -9,6 +9,21 @@ export interface ProfileInput {
   resumeVersion?: string;
 }
 
+export async function getCurrentProfile(): Promise<ProfileRecord> {
+  return request<ProfileRecord>(endpoints.currentProfile());
+}
+
+export async function updateCurrentProfile(
+  input: Partial<ProfileInput>,
+): Promise<ProfileRecord> {
+  return request<ProfileRecord>(endpoints.currentProfile(), {
+    method: "PUT",
+    body: input,
+  });
+}
+
+// TODO(owner A): remove the legacy multi-profile helpers after clients move to
+// the single-profile endpoints.
 export async function listProfiles(): Promise<ProfileRecord[]> {
   return request<ProfileRecord[]>(endpoints.profiles());
 }

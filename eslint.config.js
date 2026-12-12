@@ -13,6 +13,7 @@ export default [
       "node_modules/**",
       "dist/**",
       "public/**",
+      ".codex/**",
       "src/lib/components/ui/**",
     ],
   },

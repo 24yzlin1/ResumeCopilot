@@ -20,7 +20,7 @@
 
   type FileIcon = typeof RiFileLine;
 
-  let { onSend }: { onSend: (message: string) => void } = $props();
+  const { onSend }: { onSend: (message: string) => void } = $props();
 
   let message = $state("");
   let files = $state<File[]>([]);

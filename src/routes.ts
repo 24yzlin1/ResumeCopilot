@@ -1,7 +1,8 @@
 import Chat from "./pages/chat/Chat.svelte";
 import Interview from "./pages/interview/Interview.svelte";
-import Memory from "./pages/memory/Memory.svelte";
+import InterviewDetail from "./pages/interview/InterviewDetail.svelte";
 import Profile from "./pages/profile/Profile.svelte";
+import Settings from "./pages/settings/Settings.svelte";
 
 // Hash routes. The shell stays outside the Router; only this map changes.
 export const routes = {
@@ -10,6 +11,7 @@ export const routes = {
   "/chat/:chatId/trace": Chat,
   "/chat/:chatId/stats": Chat,
   "/interview": Interview,
-  "/memory": Memory,
+  "/interview/:interviewId": InterviewDetail,
   "/profile": Profile,
+  "/settings": Settings,
 };

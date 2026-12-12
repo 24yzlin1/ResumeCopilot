@@ -9,10 +9,11 @@ export interface InterviewScore {
   star: number;
 }
 
-export type InterviewStepStatus = "pending" | "scoring" | "scored";
+export type InterviewStepStatus = "pending" | "asked" | "scoring" | "scored";
 
 export interface InterviewStep {
   id: string;
+  // Zero-based position in the run; the review page renders index + 1.
   index: number;
   topic: string;
   question: string;
@@ -38,6 +39,8 @@ export interface InterviewRecord {
   currentQuestionIndex: number;
   steps: InterviewStep[];
   summary?: InterviewSummary;
+  difficulty?: string;
+  jobDescription?: string;
   createdAt: string;
   updatedAt: string;
 }

@@ -17,3 +17,7 @@ export const ERROR_MESSAGE: Record<number, string> = {
 export function resolveErrorMessage(code: number, fallback: string): string {
   return ERROR_MESSAGE[code] ?? fallback;
 }
+
+export function resolveRequestError(error: unknown): string {
+  return error instanceof Error ? error.message : "请求失败";
+}

@@ -4,11 +4,10 @@
   import {
     RiAddLine,
     RiArrowDownSLine,
-    RiBrainLine,
     RiFolderLine,
     RiMessage2Line,
     RiMicLine,
-    RiMoreLine,
+    RiSettings3Line,
   } from "remixicon-svelte";
 
   import { conversations } from "@/common/stores/conversations.svelte";
@@ -44,16 +43,6 @@
               <a href="#/profile" {...props}>
                 <RiFolderLine />
                 <span>求职档案</span>
-              </a>
-            {/snippet}
-          </Sidebar.MenuButton>
-        </Sidebar.MenuItem>
-        <Sidebar.MenuItem>
-          <Sidebar.MenuButton>
-            {#snippet child({ props })}
-              <a href="#/memory" {...props}>
-                <RiBrainLine />
-                <span>记忆</span>
               </a>
             {/snippet}
           </Sidebar.MenuButton>
@@ -134,9 +123,13 @@
   <Sidebar.Footer>
     <Sidebar.Menu>
       <Sidebar.MenuItem>
-        <Sidebar.MenuButton>
-          <RiMoreLine />
-          <span>更多</span>
+        <Sidebar.MenuButton isActive={router.location === "/settings"}>
+          {#snippet child({ props })}
+            <a href="#/settings" {...props}>
+              <RiSettings3Line />
+              <span>设置</span>
+            </a>
+          {/snippet}
         </Sidebar.MenuButton>
       </Sidebar.MenuItem>
     </Sidebar.Menu>

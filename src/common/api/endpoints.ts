@@ -10,6 +10,7 @@ export const endpoints = {
     `/chats/${encodePathSegment(chatId)}/messages`,
   chatStream: (chatId: string) => `/chats/${encodePathSegment(chatId)}/stream`,
   profiles: () => "/profiles",
+  currentProfile: () => "/profile",
   profile: (profileId: string) => `/profiles/${encodePathSegment(profileId)}`,
   profileUploads: (profileId: string) =>
     `/profiles/${encodePathSegment(profileId)}/uploads`,
@@ -17,7 +18,10 @@ export const endpoints = {
     `/profiles/${encodePathSegment(profileId)}/interviews`,
   interview: (interviewId: string) =>
     `/interviews/${encodePathSegment(interviewId)}`,
-  interviewResume: (interviewId: string) =>
-    `/interviews/${encodePathSegment(interviewId)}/resume`,
+  interviewAnswers: (interviewId: string) =>
+    `/interviews/${encodePathSegment(interviewId)}/answers`,
+  interviewEnd: (interviewId: string) =>
+    `/interviews/${encodePathSegment(interviewId)}/end`,
   config: () => "/config",
+  configReset: () => "/config/reset",
 } as const;

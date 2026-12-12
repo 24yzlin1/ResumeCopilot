@@ -7,7 +7,7 @@
   import TraceList from "./TraceList.svelte";
 
   // TODO(owner D): replace the placeholder with the conversation run history.
-  let toolCalls = $state<ToolCallRecord[]>([]);
+  const toolCalls = $state<ToolCallRecord[]>([]);
 </script>
 
 <div class={["flex", "h-full", "flex-col", "gap-4", "px-6", "py-6"]}>

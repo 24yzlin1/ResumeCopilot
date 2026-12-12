@@ -5,9 +5,9 @@
   import * as CodeBlock from "$lib/components/ui/code-block";
   import * as Trace from "$lib/components/ui/trace";
 
-  let { toolCalls }: { toolCalls: ToolCallRecord[] } = $props();
+  const { toolCalls }: { toolCalls: ToolCallRecord[] } = $props();
 
-  let openStates = $state<Record<string, boolean>>({});
+  const openStates = $state<Record<string, boolean>>({});
 
   const toolTitles: Record<string, string> = {
     read_profile: "读取求职档案",

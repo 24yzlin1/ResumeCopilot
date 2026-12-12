@@ -18,7 +18,7 @@
 
   import TraceList from "./TraceList.svelte";
 
-  let { reply }: { reply: PendingReplyState | null } = $props();
+  const { reply }: { reply: PendingReplyState | null } = $props();
 </script>
 
 {#if reply !== null}

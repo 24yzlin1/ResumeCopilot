@@ -1,29 +1,43 @@
-﻿<script lang="ts">
+<script lang="ts">
   import { RiAddLine, RiMicLine } from "remixicon-svelte";
 
+  import * as Page from "@/common/components/page";
   import { Button } from "$lib/components/ui/button";
   import * as Empty from "$lib/components/ui/empty";
+
+  import InterviewCreateSheet from "./InterviewCreateSheet.svelte";
+
+  let sheetOpen = $state(false);
+
+  // TODO(owner C): load the single profile's interviews from the API.
+  // TODO(owner E): render the loaded interview list.
 </script>
 
-<div class={["flex", "h-full", "flex-col"]}>
-  <div
-    class={["flex", "h-9", "shrink-0", "items-center", "justify-end", "px-6"]}
-  >
-    <Button>
-      <RiAddLine />
-      新建面试
-    </Button>
-  </div>
+<Page.Root>
+  <Page.Header>
+    {#snippet actions()}
+      <Button
+        size="sm"
+        onclick={() => {
+          sheetOpen = true;
+        }}
+      >
+        <RiAddLine />
+        新建面试
+      </Button>
+    {/snippet}
+  </Page.Header>
 
-  <Empty.Root>
-    <Empty.Media variant="icon">
-      <RiMicLine />
-    </Empty.Media>
-    <Empty.Title>还没有面试任务</Empty.Title>
-    <Empty.Description>
-      选好求职档案和岗位，开始一场模拟面试。
-    </Empty.Description>
-  </Empty.Root>
-</div>
+  <Page.Body>
+    <Page.Container>
+      <Empty.Root class={["border-none"]}>
+        <Empty.Media variant="icon">
+          <RiMicLine />
+        </Empty.Media>
+        <Empty.Title>还没有面试任务</Empty.Title>
+      </Empty.Root>
+    </Page.Container>
+  </Page.Body>
+</Page.Root>
 
-<!-- TODO(owner E): open the creation flow from the top bar button. -->
+<InterviewCreateSheet bind:open={sheetOpen} />
