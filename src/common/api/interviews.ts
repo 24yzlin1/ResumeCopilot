@@ -1,16 +1,9 @@
-import type { InterviewRecord } from "$shared/interview";
+import type { CreateInterviewInput, InterviewRecord } from "$shared/interview";
+export type { CreateInterviewInput } from "$shared/interview";
 
 import { endpoints } from "./endpoints";
 import { request } from "./rest-client";
 
-export interface CreateInterviewInput {
-  targetRole: string;
-  totalQuestions?: number;
-  difficulty?: string;
-  jobDescription?: string;
-}
-
-// TODO(owner C): align these payloads with the interview workflow.
 export async function listInterviews(): Promise<InterviewRecord[]> {
   return request<InterviewRecord[]>(endpoints.interviews());
 }
@@ -33,10 +26,11 @@ export async function getInterview(
 export async function submitAnswer(
   interviewId: string,
   answer: string,
+  questionId?: string,
 ): Promise<InterviewRecord> {
   return request<InterviewRecord>(endpoints.interviewAnswers(interviewId), {
     method: "POST",
-    body: { answer },
+    body: { answer, questionId },
   });
 }
 
