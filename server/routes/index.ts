@@ -1,9 +1,12 @@
 import type { Express, Request, Response } from "express";
 
 import { sendSuccess } from "../response.js";
+import { registerChatStreamRoutes } from "./chat-stream.js";
 import { registerChatRoutes } from "./chats.js";
 import { registerConfigRoutes } from "./config.js";
+import { registerFileRoutes } from "./files.js";
 import { registerInterviewRoutes } from "./interviews.js";
+import { registerMemoryRoutes } from "./memories.js";
 import { registerProfileRoutes } from "./profiles.js";
 import { registerUploadRoutes } from "./uploads.js";
 
@@ -20,12 +23,14 @@ export function registerApiRoutes(app: Express): void {
   );
 
   registerChatRoutes(app);
+  registerChatStreamRoutes(app);
+  registerMemoryRoutes(app);
   registerProfileRoutes(app);
+  registerFileRoutes(app);
   registerConfigRoutes(app);
   registerUploadRoutes(app);
   registerInterviewRoutes(app);
 
-  // TODO(owner B): register the chat stream route file here.
-  // TODO(owner C): register the interview engine route file here.
-  // TODO(owner F): point tests/harness.mjs and sse-replay.mjs at these endpoints.
+  // Interview engine HTTP routes live in interviews.ts (owner C).
+  // TODO(owner F): walk the demo path manually and report broken interactions.
 }

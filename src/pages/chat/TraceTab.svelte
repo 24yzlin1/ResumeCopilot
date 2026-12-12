@@ -18,8 +18,5 @@
       <RiTimeLine />
     </Empty.Media>
     <Empty.Title>暂无执行轨迹</Empty.Title>
-    <Empty.Description>
-      对话开始后，工具调用、耗时和记忆写入会显示在这里。
-    </Empty.Description>
   </Empty.Root>
 </div>

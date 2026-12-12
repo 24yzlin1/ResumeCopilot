@@ -6,3 +6,21 @@ export interface ProfileRecord {
   createdAt: string;
   updatedAt: string;
 }
+
+// "user" files are sent to the assistant; "ai" files are generated for the
+// user. Both directions share one metadata store so the profile page can list
+// them together.
+export type ProfileFileDirection = "user" | "ai";
+
+export interface ProfileFileRecord {
+  id: string;
+  profileId: string;
+  direction: ProfileFileDirection;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  // POSIX-style path relative to the data directory, e.g. uploads/abc-file.md.
+  relativePath: string;
+  chatId?: string;
+  createdAt: string;
+}

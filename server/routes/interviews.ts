@@ -80,72 +80,46 @@ function readCreateInterviewFields(
 
 // TODO(owner C): implement question generation, structured scoring and memory write-back.
 export function registerInterviewRoutes(app: Express): void {
-  app.get(
-    `${apiPrefix}/profiles/:profileId/interviews`,
-    async (request, response) => {
-      const profile = await ensureCurrentProfile();
+  app.get(`${apiPrefix}/interviews`, async (_request, response) => {
+    const profile = await ensureCurrentProfile();
+    const interviews = (await readInterviews())
+      .filter((interview) => interview.profileId === profile.id)
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
 
-      if (profile.id !== request.params.profileId) {
-        sendFailure(
-          response,
-          ResponseCode.PROFILE_NOT_FOUND,
-          "profile not found",
-        );
-        return;
-      }
+    sendSuccess(response, interviews);
+  });
 
-      const interviews = (await readInterviews())
-        .filter((interview) => interview.profileId === profile.id)
-        .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+  app.post(`${apiPrefix}/interviews`, async (request, response) => {
+    const fields = readCreateInterviewFields(request.body);
 
-      sendSuccess(response, interviews);
-    },
-  );
+    if (fields === undefined) {
+      sendFailure(
+        response,
+        ResponseCode.INVALID_REQUEST,
+        "interview body is invalid",
+      );
+      return;
+    }
 
-  app.post(
-    `${apiPrefix}/profiles/:profileId/interviews`,
-    async (request, response) => {
-      const fields = readCreateInterviewFields(request.body);
+    const profile = await ensureCurrentProfile();
+    const now = new Date().toISOString();
+    const interview: InterviewRecord = {
+      id: randomUUID(),
+      profileId: profile.id,
+      targetRole: fields.targetRole,
+      status: "idle",
+      totalQuestions: fields.totalQuestions,
+      currentQuestionIndex: 0,
+      steps: [],
+      difficulty: fields.difficulty,
+      jobDescription: fields.jobDescription,
+      createdAt: now,
+      updatedAt: now,
+    };
 
-      if (fields === undefined) {
-        sendFailure(
-          response,
-          ResponseCode.INVALID_REQUEST,
-          "interview body is invalid",
-        );
-        return;
-      }
-
-      const profile = await ensureCurrentProfile();
-
-      if (profile.id !== request.params.profileId) {
-        sendFailure(
-          response,
-          ResponseCode.PROFILE_NOT_FOUND,
-          "profile not found",
-        );
-        return;
-      }
-
-      const now = new Date().toISOString();
-      const interview: InterviewRecord = {
-        id: randomUUID(),
-        profileId: profile.id,
-        targetRole: fields.targetRole,
-        status: "idle",
-        totalQuestions: fields.totalQuestions,
-        currentQuestionIndex: 0,
-        steps: [],
-        difficulty: fields.difficulty,
-        jobDescription: fields.jobDescription,
-        createdAt: now,
-        updatedAt: now,
-      };
-
-      await writeInterviews([interview, ...(await readInterviews())]);
-      sendSuccess(response, interview);
-    },
-  );
+    await writeInterviews([interview, ...(await readInterviews())]);
+    sendSuccess(response, interview);
+  });
 
   app.get(`${apiPrefix}/interviews/:interviewId`, async (request, response) => {
     const interview = (await readInterviews()).find(

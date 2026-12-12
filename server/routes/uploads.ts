@@ -9,7 +9,7 @@ const apiPrefix = "/api";
 // Expected payload: { resumeVersion: string, pageCount: number, maskedCount: number }.
 // TODO(owner D): consume the upload states (uploading/parsing/ready/error) in the Composer.
 export function registerUploadRoutes(app: Express): void {
-  app.post(`${apiPrefix}/profiles/:profileId/uploads`, (_request, response) => {
+  app.post(`${apiPrefix}/profile/uploads`, (_request, response) => {
     sendFailure(
       response,
       ResponseCode.NOT_IMPLEMENTED,

@@ -38,7 +38,7 @@
           </Sidebar.MenuButton>
         </Sidebar.MenuItem>
         <Sidebar.MenuItem>
-          <Sidebar.MenuButton>
+          <Sidebar.MenuButton isActive={router.location === "/profile"}>
             {#snippet child({ props })}
               <a href="#/profile" {...props}>
                 <RiFolderLine />
@@ -48,7 +48,7 @@
           </Sidebar.MenuButton>
         </Sidebar.MenuItem>
         <Sidebar.MenuItem>
-          <Sidebar.MenuButton>
+          <Sidebar.MenuButton isActive={router.location === "/interview"}>
             {#snippet child({ props })}
               <a href="#/interview" {...props}>
                 <RiMicLine />

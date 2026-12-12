@@ -2,8 +2,9 @@ import type { Express } from "express";
 
 import { ResponseCode } from "../../shared/response.js";
 import {
-  defaultRuntimeConfig,
+  readEnvironmentDefaults,
   readRuntimeConfig,
+  resetRuntimeConfig,
   writeRuntimeConfig,
   type RuntimeConfig,
 } from "../config-store.js";
@@ -58,11 +59,9 @@ export function registerConfigRoutes(app: Express): void {
     sendSuccess(response, await readRuntimeConfig());
   });
 
-  app.post(`${apiPrefix}/config/reset`, async (_request, response) => {
-    const next: RuntimeConfig = { ...defaultRuntimeConfig };
-
-    await writeRuntimeConfig(next);
-    sendSuccess(response, next);
+  // .env defaults only, used by the settings page placeholders.
+  app.get(`${apiPrefix}/config/defaults`, (_request, response) => {
+    sendSuccess(response, readEnvironmentDefaults());
   });
 
   app.put(`${apiPrefix}/config`, async (request, response) => {
@@ -77,11 +76,10 @@ export function registerConfigRoutes(app: Express): void {
       return;
     }
 
-    const current = await readRuntimeConfig();
-    const next: RuntimeConfig = { ...current, ...update };
+    sendSuccess(response, await writeRuntimeConfig(update));
+  });
 
-    await writeRuntimeConfig(next);
-    // A port change applies on the next server start.
-    sendSuccess(response, next);
+  app.post(`${apiPrefix}/config/reset`, async (_request, response) => {
+    sendSuccess(response, await resetRuntimeConfig());
   });
 }

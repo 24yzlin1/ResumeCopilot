@@ -78,7 +78,8 @@ function readMessageText(body: unknown): string {
   return "";
 }
 
-// TODO(owner B): replace the echo path with the resume agent loop and add POST /api/chats/:chatId/stream (SSE).
+// TODO(owner B): replace the echo path with the resume agent loop. The SSE
+// route is registered in routes/chat-stream.ts.
 export function registerChatRoutes(app: Express): void {
   app.get(`${apiPrefix}/chats`, async (_request, response) => {
     sendSuccess(response, await readChats());

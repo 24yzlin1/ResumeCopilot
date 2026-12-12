@@ -26,8 +26,7 @@
   });
 
   function create(): void {
-    // TODO(owner C): create the interview through
-    // POST /api/profiles/:profileId/interviews.
+    // TODO(owner C): create the interview through POST /api/interviews.
     // TODO(owner E): navigate to /interview/:interviewId after creation.
   }
 </script>

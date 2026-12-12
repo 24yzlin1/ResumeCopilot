@@ -11,17 +11,14 @@ export interface CreateInterviewInput {
 }
 
 // TODO(owner C): align these payloads with the interview workflow.
-export async function listInterviews(
-  profileId: string,
-): Promise<InterviewRecord[]> {
-  return request<InterviewRecord[]>(endpoints.profileInterviews(profileId));
+export async function listInterviews(): Promise<InterviewRecord[]> {
+  return request<InterviewRecord[]>(endpoints.interviews());
 }
 
 export async function createInterview(
-  profileId: string,
   input: CreateInterviewInput,
 ): Promise<InterviewRecord> {
-  return request<InterviewRecord>(endpoints.profileInterviews(profileId), {
+  return request<InterviewRecord>(endpoints.interviews(), {
     method: "POST",
     body: input,
   });
