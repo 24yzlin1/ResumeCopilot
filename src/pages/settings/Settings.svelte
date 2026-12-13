@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { RiRestartLine, RiSaveLine } from "remixicon-svelte";
   import { toast } from "svelte-sonner";
 
   import type { RuntimeConfig } from "$shared/config";
@@ -100,13 +101,15 @@
     {#snippet actions()}
       <Button
         variant="secondary"
-        size="sm"
+        size="icon-sm"
+        aria-label="重置"
+        title="重置"
         disabled={draft === null || saving}
         onclick={() => {
           void reset();
         }}
       >
-        重置
+        <RiRestartLine />
       </Button>
       <Button
         size="sm"
@@ -115,6 +118,7 @@
           void save();
         }}
       >
+        <RiSaveLine />
         保存
       </Button>
     {/snippet}

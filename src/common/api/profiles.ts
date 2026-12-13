@@ -1,7 +1,7 @@
-import type { ProfileRecord } from "$shared/profile";
+import type { ProfileFileRecord, ProfileRecord } from "$shared/profile";
 
 import { endpoints } from "./endpoints";
-import { request } from "./rest-client";
+import { request, requestMultipart } from "./rest-client";
 
 export interface ProfileInput {
   name: string;
@@ -20,4 +20,23 @@ export async function updateCurrentProfile(
     method: "PUT",
     body: input,
   });
+}
+
+export async function uploadProfileFile(
+  file: File,
+  resumeVersion?: string,
+): Promise<ProfileFileRecord> {
+  const formData = new FormData();
+  const trimmedVersion = resumeVersion?.trim() ?? "";
+
+  formData.append("file", file);
+
+  if (trimmedVersion.length > 0) {
+    formData.append("resumeVersion", trimmedVersion);
+  }
+
+  return requestMultipart<ProfileFileRecord>(
+    endpoints.profileUploads(),
+    formData,
+  );
 }

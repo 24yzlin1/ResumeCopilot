@@ -2,7 +2,6 @@
   import { RiRobot2Line } from "remixicon-svelte";
 
   import type { InterviewRecord } from "$shared/interview";
-  import UserAvatar from "@/common/components/UserAvatar.svelte";
   import { profileStore } from "@/common/stores/profile.svelte";
   import * as Avatar from "$lib/components/ui/avatar";
   import * as Bubble from "$lib/components/ui/bubble";
@@ -19,6 +18,11 @@
   const { record = null }: { record?: InterviewRecord | null } = $props();
 
   const displayName = $derived(profileStore.profile?.name.trim() || "用户");
+  const avatarLetter = $derived.by(() => {
+    const characters = Array.from(displayName);
+
+    return characters.length > 0 ? characters[0].toUpperCase() : "?";
+  });
 
   const messages = $derived.by((): RunnerMessage[] => {
     const entries: RunnerMessage[] = [];
@@ -55,7 +59,9 @@
       <Message.Root align={message.role === "user" ? "end" : "start"}>
         <Message.Avatar>
           {#if message.role === "user"}
-            <UserAvatar name={displayName} />
+            <Avatar.Root>
+              <Avatar.Fallback>{avatarLetter}</Avatar.Fallback>
+            </Avatar.Root>
           {:else}
             <Avatar.Root>
               <Avatar.Fallback>

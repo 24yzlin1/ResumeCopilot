@@ -21,6 +21,11 @@ export interface ProfileFileRecord {
   sizeBytes: number;
   // POSIX-style path relative to the data directory, e.g. uploads/abc-file.md.
   relativePath: string;
+  // Extracted text used by the assistant, e.g. uploads/abc-extracted.txt.
+  textRelativePath?: string;
+  resumeVersion?: string;
+  pageCount?: number;
+  maskedCount?: number;
   chatId?: string;
   createdAt: string;
 }

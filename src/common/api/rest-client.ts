@@ -26,6 +26,30 @@ export interface RequestOptions {
   body?: unknown;
 }
 
+async function readEnvelope<TResponse>(response: Response): Promise<TResponse> {
+  let envelope: ResponseEnvelope<TResponse>;
+
+  try {
+    envelope = (await response.json()) as ResponseEnvelope<TResponse>;
+  } catch {
+    throw new ApiError(
+      response.status,
+      ResponseCode.INTERNAL_ERROR,
+      "请求失败",
+    );
+  }
+
+  if (envelope.code !== ResponseCode.SUCCESS) {
+    throw new ApiError(
+      response.status,
+      envelope.code,
+      resolveErrorMessage(envelope.code, envelope.message),
+    );
+  }
+
+  return envelope.payload as TResponse;
+}
+
 export async function request<TResponse>(
   path: string,
   options: RequestOptions = {},
@@ -48,25 +72,25 @@ export async function request<TResponse>(
     throw new ApiError(0, ResponseCode.INTERNAL_ERROR, "网络请求失败");
   }
 
-  let envelope: ResponseEnvelope<TResponse>;
+  return readEnvelope<TResponse>(response);
+}
+
+// Multipart posts leave Content-Type unset so the browser adds the boundary.
+export async function requestMultipart<TResponse>(
+  path: string,
+  body: FormData,
+): Promise<TResponse> {
+  let response: Response;
 
   try {
-    envelope = (await response.json()) as ResponseEnvelope<TResponse>;
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method: "POST",
+      headers: { Accept: "application/json" },
+      body,
+    });
   } catch {
-    throw new ApiError(
-      response.status,
-      ResponseCode.INTERNAL_ERROR,
-      "请求失败",
-    );
+    throw new ApiError(0, ResponseCode.INTERNAL_ERROR, "网络请求失败");
   }
 
-  if (envelope.code !== ResponseCode.SUCCESS) {
-    throw new ApiError(
-      response.status,
-      envelope.code,
-      resolveErrorMessage(envelope.code, envelope.message),
-    );
-  }
-
-  return envelope.payload as TResponse;
+  return readEnvelope<TResponse>(response);
 }

@@ -9,6 +9,7 @@ class ProfileStore {
   profile = $state<ProfileRecord | null>(null);
   loading = $state(false);
   loaded = $state(false);
+  error = $state<unknown>(null);
 
   async load(): Promise<void> {
     if (this.loading || this.loaded) {
@@ -20,6 +21,10 @@ class ProfileStore {
     try {
       this.profile = await getCurrentProfile();
       this.loaded = true;
+      this.error = null;
+    } catch (error) {
+      this.loaded = false;
+      this.error = error;
     } finally {
       this.loading = false;
     }
@@ -32,7 +37,16 @@ class ProfileStore {
     return profile;
   }
 
-  // TODO(owner A): add retry and error states for the initial profile load.
+  // Manual refresh from the profile error state; the store keeps the failure
+  // visible until a retry succeeds.
+  async reload(): Promise<void> {
+    if (this.loading) {
+      return;
+    }
+
+    this.loaded = false;
+    await this.load();
+  }
 }
 
 export const profileStore = new ProfileStore();

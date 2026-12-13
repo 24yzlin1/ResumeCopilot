@@ -2,6 +2,7 @@
   import { Button } from "$lib/components/ui/button";
   import * as Field from "$lib/components/ui/field";
   import { Input } from "$lib/components/ui/input";
+  import * as Select from "$lib/components/ui/select";
   import * as Sheet from "$lib/components/ui/sheet";
   import { Textarea } from "$lib/components/ui/textarea";
 
@@ -56,7 +57,18 @@
         </Field.Field>
         <Field.Field>
           <Field.Label for="interview-difficulty">难度</Field.Label>
-          <Input id="interview-difficulty" bind:value={difficulty} />
+          <Select.Root type="single" bind:value={difficulty}>
+            <Select.Trigger id="interview-difficulty" class={["w-full"]}>
+              <Select.Value placeholder="选择难度" />
+            </Select.Trigger>
+            <Select.Content>
+              <Select.Group>
+                <Select.Item value="简单" label="简单">简单</Select.Item>
+                <Select.Item value="中等" label="中等">中等</Select.Item>
+                <Select.Item value="困难" label="困难">困难</Select.Item>
+              </Select.Group>
+            </Select.Content>
+          </Select.Root>
         </Field.Field>
         <Field.Field>
           <Field.Label for="interview-job-description">岗位描述</Field.Label>

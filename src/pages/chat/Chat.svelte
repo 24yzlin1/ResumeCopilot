@@ -5,7 +5,6 @@
   import type { PendingReplyState } from "$shared/chat";
   import { createChat, getChat, sendChatMessage } from "@/common/api/chats";
   import type { ChatMessage } from "@/common/api/types";
-  import UserAvatar from "@/common/components/UserAvatar.svelte";
   import { conversations } from "@/common/stores/conversations.svelte";
   import { profileStore } from "@/common/stores/profile.svelte";
   import * as Avatar from "$lib/components/ui/avatar";
@@ -25,6 +24,11 @@
 
   const chatId = $derived(params?.chatId);
   const displayName = $derived(profileStore.profile?.name.trim() || "用户");
+  const avatarLetter = $derived.by(() => {
+    const characters = Array.from(displayName);
+
+    return characters.length > 0 ? characters[0].toUpperCase() : "?";
+  });
 
   let messages = $state<ChatMessage[]>([]);
   // The in-flight reply lives outside `messages` so a partial answer can never
@@ -209,7 +213,9 @@
           <Message.Root align={entry.role === "user" ? "end" : "start"}>
             <Message.Avatar>
               {#if entry.role === "user"}
-                <UserAvatar name={displayName} />
+                <Avatar.Root>
+                  <Avatar.Fallback>{avatarLetter}</Avatar.Fallback>
+                </Avatar.Root>
               {:else}
                 <Avatar.Root>
                   <Avatar.Fallback>

@@ -13,7 +13,7 @@
 - [x] 设置页可读写配置；`.env` 为默认，`data/config.json` 为覆盖
 - [x] 删除记忆页、Card、MessageScroller、旧多档案 CRUD
 - [x] `.env.example`、`README.md` 第一版、`DIVISION.md`
-- [x] 全仓库禁止 Card / MessageScroller / ScrollArea；`src/lib/**` 不新增文件
+- [x] 全仓库禁止 Card / MessageScroller / ScrollArea；`src/lib/**` 不手写文件，`ui/**` 只允许 shadcn 安装
 
 ## 1. 硬规则
 
@@ -42,7 +42,7 @@ Owner：E (按钮与状态)、D (Composer 语音模式绑定)、C (当前题目�
 | 文件                                                                                                        | Owner | 规则                              |
 | ----------------------------------------------------------------------------------------------------------- | ----- | --------------------------------- |
 | `src/routes.ts`、`src/App.svelte`、`src/layout/**`                                                          | A     | 其他人不改                        |
-| `src/common/components/page/**`、`panel/**`、`UserAvatar.svelte`                                            | A     | 只引用                            |
+| `src/common/components/page/**`、`panel/**`                                                                 | A     | 只引用                            |
 | `src/common/components/Composer.svelte`                                                                     | D     | E 复用，不另写                    |
 | `src/common/api/endpoints.ts`、`rest-client.ts`                                                             | A     | 新路径找 A                        |
 | `shared/profile.ts`、`shared/config.ts`、`shared/alias-generator.ts`、`shared/response.ts`、`shared/sse.ts` | A     | 合同文件                          |
@@ -52,7 +52,7 @@ Owner：E (按钮与状态)、D (Composer 语音模式绑定)、C (当前题目�
 | `server/sse.ts`                                                                                             | B     | C 只调用                          |
 | `src/common/errors.ts`                                                                                      | D     | 新错误码找 D                      |
 | `src/common/stores/profile.svelte.ts`                                                                       | A     | 所有人只读 `profileStore.profile` |
-| `src/lib/components/ui/**`                                                                                  | 冻结  | 不改、不新增                      |
+| `src/lib/components/ui/**`                                                                                  | 冻结  | 只允许 shadcn 安装，不手写、不改  |
 
 ## 4. A — 全局 / 配置 / 单档案
 
@@ -61,9 +61,9 @@ Owner：E (按钮与状态)、D (Composer 语音模式绑定)、C (当前题目�
 - [x] 设置页：Panel 标题外置、识别语言用 Select、默认模型 `deepseek-chat`
 - [x] 删除旧多档案 `profiles.json`、`/api/profiles` CRUD、客户端 helpers
 - [x] `.env.example`、README 第一版
-- [ ] 档案页补加载失败提示与重试
-- [ ] 档案页补 `targetRole`、`resumeVersion` 编辑
-- [ ] 上传文件：multipart、脱敏元数据、`data/uploads/`
+- [x] 档案页加载失败整页 Empty + 刷新，不弹 toast、无重试态
+- [x] 档案页 Page.Header「编辑」+ Sheet（用户名 / 目标岗位 / 简历版本）
+- [x] 上传文件：multipart、脱敏元数据、`data/uploads/`
 - [ ] 文件列表：`ProfileFileList.svelte`，展示「我发给 AI」和「AI 发给我」
 - [x] AI 生成文件注册接口，B 调用
 - [x] 注册 B 的 memory/chat-stream 路由与 agent
@@ -72,15 +72,15 @@ Owner：E (按钮与状态)、D (Composer 语音模式绑定)、C (当前题目�
 - [ ] README 最终版
 
 **负责文件**
-`src/App.svelte`、`src/routes.ts`、`src/layout/**`、`src/common/components/page/**`、`panel/**`、`UserAvatar.svelte`、`src/common/stores/profile.svelte.ts`、`src/common/api/profiles.ts`、`config.ts`、`src/pages/profile/**`、`src/pages/settings/**`、`shared/profile.ts`、`shared/config.ts`、`shared/alias-generator.ts`、`shared/response.ts`、`shared/sse.ts`、`server/profile-store.ts`、`server/routes/profiles.ts`、`config.ts`、`server/config-store.ts`、`server/index.ts`、`server/routes/index.ts`、`server/mastra/index.ts`、`.env.example`、`README.md`
+`src/App.svelte`、`src/routes.ts`、`src/layout/**`、`src/common/components/page/**`、`panel/**`、`src/common/stores/profile.svelte.ts`、`src/common/api/profiles.ts`、`config.ts`、`src/pages/profile/**`、`src/pages/settings/**`、`shared/profile.ts`、`shared/config.ts`、`shared/alias-generator.ts`、`shared/response.ts`、`shared/sse.ts`、`server/profile-store.ts`、`server/profile-file-store.ts`、`server/document-parser.ts`、`server/pii-masker.ts`、`server/routes/profiles.ts`、`server/routes/uploads.ts`、`config.ts`、`server/config-store.ts`、`server/index.ts`、`server/routes/index.ts`、`server/mastra/index.ts`、`.env.example`、`README.md`
 
 ## 5. B — 简历 Agent + 记忆
 
 - [ ] Mastra resume agent + 工具：`read_profile`、`read_resume`、`jd_diff`、`propose_bullet`、`update_resume`、`save_memory`
 - [ ] `thread = chatId`、`resource = profileId`
 - [ ] `POST /api/chats/:chatId/stream`：`text-delta` / `tool-call` / `tool-result` / `memory-write` / `done` / `error`
-- [ ] 客户端 `streamChatReply` 完整实现
-- [ ] 记忆存储 + `GET /api/memories`
+- [x] 客户端 `streamChatReply` 完整实现
+- [x] 记忆存储 + `GET /api/memories`
 - [ ] 档案页记忆列表 `ProfileMemoryList.svelte`
 - [ ] `save_memory` 与记忆页读写同一份存储
 - [ ] Agent 生成文件时注册到 A 的 asset store
@@ -133,7 +133,7 @@ Owner：E (按钮与状态)、D (Composer 语音模式绑定)、C (当前题目�
 - [ ] 复盘雷达图：无网格、无轴线、无文字、无边框
 
 **负责文件**
-`src/pages/interview/**`、`src/lib/media/camera.ts`、`speech-to-text.ts`、`text-to-speech.ts`
+`src/pages/interview/**`、`src/common/media/**`
 
 ## 9. F — 三人拆分：交互测试 / 报告 / 视频
 
@@ -176,11 +176,12 @@ F 可按实际情况写自动化测试用例；F1/F2/F3 分别负责测试、报
 ## 10. 优先级
 
 - [x] P0：A 设置页与配置覆盖、旧多档案清理
-- [ ] P0：A 档案改名 / 加载错误态
+- [x] P0：A 档案改名 / 加载错误态
 - [ ] P0：B 聊天流式回复
 - [x] P0：C 出题 / 回答 / 评分 / 结束
 - [ ] P0：E 过程页 + 播放题目 + 语音模式 + 结束
-- [ ] P1：A 上传与文件列表
+- [x] P1：A 上传（multipart / 脱敏 / 落库）
+- [ ] P1：A 文件列表 ProfileFileList.svelte
 - [ ] P1：B 记忆写入 / 展示
 - [ ] P1：D 上传四态、Trace、Stats
 - [ ] P1：E 复盘雷达图与题号列表

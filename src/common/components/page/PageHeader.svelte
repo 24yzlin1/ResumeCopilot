@@ -16,7 +16,7 @@
 <header
   data-slot="page-header"
   class={cn(
-    "flex h-9 shrink-0 items-center justify-between gap-2 px-6",
+    "flex h-12 shrink-0 items-center justify-between gap-2 px-6",
     className,
   )}
 >
@@ -33,7 +33,7 @@
     {@render title?.()}
   </div>
   {#if actions}
-    <div class={["flex", "shrink-0", "items-center", "gap-1"]}>
+    <div class={["flex", "shrink-0", "items-center", "gap-2"]}>
       {@render actions()}
     </div>
   {/if}

@@ -17,6 +17,17 @@ export interface RegisterGeneratedFileInput {
   chatId?: string;
 }
 
+export interface RegisterUploadedFileInput {
+  profileId: string;
+  name: string;
+  mimeType: string;
+  content: Buffer;
+  text: string;
+  resumeVersion?: string;
+  pageCount?: number;
+  maskedCount?: number;
+}
+
 function filesFilePath(): string {
   return join(resolveDataDir(), filesFileName);
 }
@@ -66,6 +77,44 @@ export async function registerGeneratedFile(
     sizeBytes: Buffer.byteLength(input.content, "utf8"),
     relativePath: `uploads/${storedFileName}`,
     chatId: input.chatId,
+    createdAt: new Date().toISOString(),
+  };
+
+  await writeJsonFile(filesFilePath(), [record, ...existing]);
+  return record;
+}
+
+// User uploads keep the original binary for download and a text copy (masked
+// when enabled) for the assistant to read.
+export async function registerUploadedFile(
+  input: RegisterUploadedFileInput,
+): Promise<ProfileFileRecord> {
+  const id = randomUUID();
+  const name = sanitizeFileName(input.name);
+  const directory = resolveUploadsDir();
+  const storedFileName = `${id}-${name}`;
+  const extractedFileName = `${id}-extracted.txt`;
+  const existing = await readJsonFile<ProfileFileRecord[]>(filesFilePath(), []);
+
+  await mkdir(directory, { recursive: true });
+  await writeFile(join(directory, storedFileName), input.content);
+  await writeFile(join(directory, extractedFileName), input.text, "utf8");
+
+  const record: ProfileFileRecord = {
+    id,
+    profileId: input.profileId,
+    direction: "user",
+    name,
+    mimeType:
+      input.mimeType.trim().length > 0
+        ? input.mimeType
+        : "application/octet-stream",
+    sizeBytes: input.content.length,
+    relativePath: `uploads/${storedFileName}`,
+    textRelativePath: `uploads/${extractedFileName}`,
+    resumeVersion: input.resumeVersion,
+    pageCount: input.pageCount,
+    maskedCount: input.maskedCount,
     createdAt: new Date().toISOString(),
   };
 

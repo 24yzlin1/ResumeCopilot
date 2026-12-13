@@ -49,7 +49,7 @@ npm run dev
 - `data/interviews.json`：面试记录
 - `data/files.json`：文件元数据 (我发给 AI / AI 发给我)
 - `data/memories.json`：AI 记忆
-- `data/uploads/`：文件内容；AI 生成文件已接入，用户上传待实现
+- `data/uploads/`：文件内容；用户上传原文件、提取文本与 AI 生成文件
 
 删除对应 JSON 即可重置该类数据；`.env` 不受影响
 
@@ -69,6 +69,7 @@ GET  /api/profile
 PUT  /api/profile
 GET  /api/profile/files
 POST /api/profile/files                 # AI 生成文件注册(owner B 调用)
+POST /api/profile/uploads               # multipart: file, resumeVersion?
 
 GET  /api/config
 GET  /api/config/defaults

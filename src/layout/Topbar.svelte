@@ -18,6 +18,4 @@
   >
     <RiArrowRightLine />
   </Button>
-  <Button variant="ghost" size="sm" class={["font-medium"]}>应用</Button>
-  <Button variant="ghost" size="sm" class={["font-medium"]}>编辑</Button>
 </header>
