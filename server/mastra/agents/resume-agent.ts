@@ -2,15 +2,19 @@ import { Agent } from "@mastra/core/agent";
 import type { OpenAICompatibleConfig } from "@mastra/core/llm";
 
 import { readRuntimeConfig } from "../../config-store.js";
+import { defaultResumeInstructions } from "../prompts/resume-prompt.js";
+import { resumeTools } from "../tools/index.js";
 
-// TODO(owner B): add resume tools (read_profile, read_resume, jd_diff,
-// propose_bullet, update_resume, save_memory), memory-backed threads
-// (thread = chatId, resource = profileId) and prompt v1/v2/v3.
+// The chat route passes per-request instructions (profile + memories) through
+// stream options; this static set is the fallback for direct agent calls.
+// Conversation history comes from data/chats/<chatId>.jsonl (thread = chatId)
+// and long-term memory from data/memories.json (resource = profileId), both
+// owned by this module rather than Mastra storage.
 export const resumeAgent = new Agent({
   id: "resumeAgent",
   name: "简历优化助手",
-  instructions:
-    "你是简历优化与模拟面试助手。基于用户的求职档案、简历和记忆回答问题；需要修改简历时先说明要改哪一段；不编造用户经历。",
+  instructions: defaultResumeInstructions,
+  tools: resumeTools,
   model: async (): Promise<OpenAICompatibleConfig> => {
     const config = await readRuntimeConfig();
     const provider = config.provider.trim();
