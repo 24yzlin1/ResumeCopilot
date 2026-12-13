@@ -42,4 +42,37 @@ export type ChatStreamEvent =
   | { event: "done"; data: { content: string } }
   | { event: "error"; data: { code: number; message: string } };
 
-// TODO(owner B): finalize these payloads with POST /api/chats/:chatId/stream.
+// Payloads are frozen: POST /api/chats/:chatId/stream emits exactly these six
+// events in this order (text-delta / tool-call / tool-result / memory-write /
+// done / error), and the client switches on `event`. Add fields, never rename.
+
+// Why the agent loop stopped. `stop_condition` means stopWhen matched,
+// `max_steps` means the loop ran out of budget, `aborted` means the client left.
+export type ChatStopCause =
+  | "stop_condition"
+  | "max_steps"
+  | "model_finished"
+  | "aborted"
+  | "error"
+  | "unknown";
+
+// Extra JSONL line written once per model round, right after the assistant
+// message. It never reaches the chat list: GET /api/chats/:chatId returns
+// message lines only, and /stats aggregations read this line type instead.
+export interface ChatUsageLine {
+  type: "usage";
+  roundId: string;
+  chatId: string;
+  profileId: string;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  toolCallCount: number;
+  stepCount: number;
+  stopCause: ChatStopCause;
+  // True when the round was cut short, so token counts are a lower bound.
+  partial: boolean;
+  durationMilliseconds: number;
+  createdAt: string;
+}
