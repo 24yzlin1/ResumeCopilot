@@ -18,7 +18,15 @@
 
   import TraceList from "./TraceList.svelte";
 
-  const { reply }: { reply: PendingReplyState | null } = $props();
+  const {
+    reply,
+    onStop,
+    onRetry,
+  }: {
+    reply: PendingReplyState | null;
+    onStop: () => void;
+    onRetry: () => void;
+  } = $props();
 </script>
 
 {#if reply !== null}
@@ -74,17 +82,26 @@
           </Alert.Root>
         {/if}
 
-        <!-- TODO(owner D): wire stop, retry and adopt actions to the stream runtime. -->
         <div class={["flex", "items-center", "gap-1"]}>
-          <Button variant="ghost" size="sm" disabled>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={reply.errorMessage !== undefined}
+            onclick={onStop}
+          >
             <RiStopCircleLine />
             停止
           </Button>
-          <Button variant="ghost" size="sm" disabled>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={reply.errorMessage === undefined}
+            onclick={onRetry}
+          >
             <RiRefreshLine />
             重试
           </Button>
-          <Button variant="ghost" size="sm" disabled>
+          <Button variant="ghost" size="sm" disabled title="待后端提供采纳接口">
             <RiCheckLine />
             采纳为简历修改
           </Button>

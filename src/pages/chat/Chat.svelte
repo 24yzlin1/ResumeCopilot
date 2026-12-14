@@ -2,11 +2,13 @@
   import { RiRobot2Line } from "remixicon-svelte";
   import { push, router } from "svelte-spa-router";
 
-  import type { PendingReplyState } from "$shared/chat";
-  import { createChat, getChat, sendChatMessage } from "@/common/api/chats";
+  import type { ChatStreamEvent, PendingReplyState } from "$shared/chat";
+  import { createChat, getChat } from "@/common/api/chats";
+  import { streamChatReply } from "@/common/api/chat-stream";
   import type { ChatMessage } from "@/common/api/types";
   import { conversations } from "@/common/stores/conversations.svelte";
   import { profileStore } from "@/common/stores/profile.svelte";
+  import { resolveErrorMessage, resolveRequestError } from "@/common/errors";
   import * as Avatar from "$lib/components/ui/avatar";
   import * as Bubble from "$lib/components/ui/bubble";
   import * as Message from "$lib/components/ui/message";
@@ -26,46 +28,37 @@
   const displayName = $derived(profileStore.profile?.name.trim() || "用户");
   const avatarLetter = $derived.by(() => {
     const characters = Array.from(displayName);
-
     return characters.length > 0 ? characters[0].toUpperCase() : "?";
   });
 
   let messages = $state<ChatMessage[]>([]);
-  // The in-flight reply lives outside `messages` so a partial answer can never
-  // pollute the committed conversation list.
-  const pendingReply = $state<PendingReplyState | null>(null);
+  let pendingReply = $state<PendingReplyState | null>(null);
   let abortController: AbortController | undefined;
+  let lastRequest: { chatId: string; message: string } | null = null;
+  let loadedChatId: string | undefined;
 
   function resolveGreeting(): string {
     const hour = new Date().getHours();
-
-    if (hour < 12) {
-      return "早上好";
-    }
-
-    if (hour < 18) {
-      return "下午好";
-    }
-
+    if (hour < 12) return "早上好";
+    if (hour < 18) return "下午好";
     return "晚上好";
   }
 
   const greeting = resolveGreeting();
 
   const activeTab = $derived.by((): ChatTab => {
-    if (router.location.endsWith("/trace")) {
-      return "trace";
-    }
-
-    if (router.location.endsWith("/stats")) {
-      return "stats";
-    }
-
+    if (router.location.endsWith("/trace")) return "trace";
+    if (router.location.endsWith("/stats")) return "stats";
     return "chat";
   });
 
+  // Only reload when the conversation itself changes, never mid-stream.
   $effect(() => {
     const currentChatId = chatId;
+    if (currentChatId === loadedChatId) {
+      return;
+    }
+    loadedChatId = currentChatId;
 
     if (currentChatId === undefined) {
       messages = [];
@@ -73,17 +66,12 @@
     }
 
     let active = true;
-
     void getChat(currentChatId)
       .then((chat) => {
-        if (active) {
-          messages = chat.messages;
-        }
+        if (active) messages = chat.messages;
       })
       .catch(() => {
-        if (active) {
-          messages = [];
-        }
+        if (active) messages = [];
       });
 
     return () => {
@@ -92,65 +80,145 @@
   });
 
   function handleTabChange(value: string): void {
-    if (chatId === undefined) {
-      return;
-    }
-
-    if (value === "trace") {
-      void push(`/chat/${chatId}/trace`);
-      return;
-    }
-
-    if (value === "stats") {
-      void push(`/chat/${chatId}/stats`);
-      return;
-    }
-
+    if (chatId === undefined) return;
+    if (value === "trace") return void push(`/chat/${chatId}/trace`);
+    if (value === "stats") return void push(`/chat/${chatId}/stats`);
     void push(`/chat/${chatId}`);
   }
 
-  async function startChat(message: string): Promise<void> {
-    const chat = await createChat(message).catch(() => undefined);
+  function localMessage(role: ChatMessage["role"], content: string): ChatMessage {
+    return {
+      id: crypto.randomUUID(),
+      role,
+      content,
+      createdAt: new Date().toISOString(),
+    };
+  }
 
-    if (chat === undefined) {
+  function applyEvent(event: ChatStreamEvent): void {
+    // Ignore trailing frames after the user stopped or a new stream began.
+    if (abortController === undefined || abortController.signal.aborted) {
       return;
     }
 
-    conversations.upsert(chat);
-    await push(`/chat/${chat.id}`);
-  }
-
-  async function appendMessage(
-    currentChatId: string,
-    message: string,
-  ): Promise<void> {
-    const chatMessage = await sendChatMessage(currentChatId, message).catch(
-      () => undefined,
-    );
-
-    if (chatMessage === undefined) {
+    const reply = pendingReply;
+    if (reply === null) {
       return;
     }
 
-    messages = [...messages, chatMessage];
+    switch (event.event) {
+      case "text-delta":
+        reply.content += event.data.text;
+        reply.statusLine = "正在生成回复…";
+        break;
+      case "tool-call":
+        reply.toolCalls.push({
+          id: event.data.id,
+          name: event.data.name,
+          input: event.data.input,
+          output: undefined,
+          status: "running",
+          startedAt: Date.now(),
+        });
+        reply.statusLine = `正在调用 ${event.data.name}…`;
+        break;
+      case "tool-result": {
+        const call = reply.toolCalls.find((item) => item.id === event.data.id);
+        if (call !== undefined) {
+          call.output = event.data.output;
+          call.durationMilliseconds = event.data.durationMilliseconds;
+          call.status = event.data.status;
+          call.errorMessage = event.data.errorMessage;
+        }
+        break;
+      }
+      case "memory-write":
+        reply.memoryLabels = event.data.labels;
+        break;
+      case "done":
+        messages = [...messages, localMessage("assistant", event.data.content)];
+        pendingReply = null;
+        break;
+      case "error":
+        reply.errorMessage = resolveErrorMessage(event.data.code, event.data.message);
+        reply.statusLine = "回复生成中断";
+        break;
+    }
   }
 
-  function handleSend(message: string): void {
+  async function runStream(targetChatId: string, message: string): Promise<void> {
+    abortController?.abort();
+    const controller = new AbortController();
+    abortController = controller;
+    lastRequest = { chatId: targetChatId, message };
+
+    // The stream route persists both sides, so only mirror the user bubble
+    // locally when it is not already the freshly created opening message.
+    const last = messages.at(-1);
+    if (last?.role !== "user" || last.content !== message) {
+      messages = [...messages, localMessage("user", message)];
+    }
+
+    pendingReply = {
+      content: "",
+      toolCalls: [],
+      statusLine: "正在连接…",
+      startedAt: Date.now(),
+    };
+
+    try {
+      await streamChatReply({
+        chatId: targetChatId,
+        message,
+        signal: controller.signal,
+        onEvent: applyEvent,
+      });
+    } catch (error) {
+      if (pendingReply !== null && !controller.signal.aborted) {
+        pendingReply.errorMessage = resolveRequestError(error);
+        pendingReply.statusLine = "回复生成中断";
+      }
+    } finally {
+      if (abortController === controller) {
+        abortController = undefined;
+      }
+    }
+  }
+
+  async function handleSend(message: string): Promise<void> {
     if (message.length === 0) {
       return;
     }
 
-    // TODO(owner D): drive pendingReply through streamChatReply and commit the
-    // final assistant message on done; keep this controller for the stop button.
-    abortController?.abort();
-    abortController = undefined;
+    let targetChatId = chatId;
 
-    if (chatId === undefined) {
-      void startChat(message);
-      return;
+    if (targetChatId === undefined) {
+      const chat = await createChat(message).catch(() => undefined);
+      if (chat === undefined) {
+        return;
+      }
+      conversations.upsert(chat);
+      messages = chat.messages;
+      await push(`/chat/${chat.id}`);
+      targetChatId = chat.id;
     }
 
-    void appendMessage(chatId, message);
+    await runStream(targetChatId, message);
+  }
+
+  function stopStream(): void {
+    abortController?.abort();
+    abortController = undefined;
+    if (pendingReply !== null) {
+      pendingReply.statusLine = "已停止";
+    }
+  }
+
+  function retryStream(): void {
+    if (lastRequest === null) {
+      return;
+    }
+    void runStream(lastRequest.chatId, lastRequest.message);
   }
 </script>
 
@@ -171,14 +239,8 @@
     <div class={["flex-1", "overflow-y-auto"]}>
       <div
         class={[
-          "mx-auto",
-          "flex",
-          "w-full",
-          "max-w-2xl",
-          "flex-col",
-          "gap-2",
-          "px-6",
-          "pt-16",
+          "mx-auto", "flex", "w-full", "max-w-2xl", "flex-col",
+          "gap-2", "px-6", "pt-16",
         ]}
       >
         <h1 class={["text-2xl", "font-semibold"]}>接下来想做什么？</h1>
@@ -200,13 +262,8 @@
     <div class={["flex-1", "overflow-y-auto"]}>
       <Message.Group
         class={[
-          "mx-auto",
-          "flex",
-          "max-w-2xl",
-          "flex-col",
-          "gap-4",
-          "px-6",
-          "py-8",
+          "mx-auto", "flex", "max-w-2xl", "flex-col",
+          "gap-4", "px-6", "py-8",
         ]}
       >
         {#each messages as entry (entry.id)}
@@ -225,9 +282,7 @@
               {/if}
             </Message.Avatar>
             <Message.Content>
-              <Bubble.Root
-                variant={entry.role === "user" ? "default" : "muted"}
-              >
+              <Bubble.Root variant={entry.role === "user" ? "default" : "muted"}>
                 <Bubble.Content class={["whitespace-pre-wrap"]}>
                   {entry.content}
                 </Bubble.Content>
@@ -236,7 +291,11 @@
           </Message.Root>
         {/each}
         {#if pendingReply !== null}
-          <PendingReply reply={pendingReply} />
+          <PendingReply
+            reply={pendingReply}
+            onStop={stopStream}
+            onRetry={retryStream}
+          />
         {/if}
       </Message.Group>
     </div>
