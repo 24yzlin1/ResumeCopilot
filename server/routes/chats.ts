@@ -2,6 +2,7 @@ import type { Express } from "express";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 
+import type { ChatTraceLine, ChatUsageLine } from "../../shared/chat.js";
 import { ResponseCode } from "../../shared/response.js";
 import { readJsonFile, writeJsonFile } from "../json-store.js";
 import { appendJsonlFile, readJsonlFile } from "../jsonl-store.js";
@@ -12,16 +13,22 @@ const apiPrefix = "/api";
 const chatsFileName = "chats.json";
 const chatTitleMaxLength = 40;
 
-type ChatRole = "user" | "assistant";
+export type ChatRole = "user" | "assistant";
 
-type ChatMessage = {
+// One JSONL line per message. The chat stream route appends through the same
+// helpers so both paths write an identical shape.
+export type ChatMessage = {
   id: string;
   role: ChatRole;
   content: string;
   createdAt: string;
 };
 
-type ChatRecord = {
+// A conversation JSONL holds message lines plus one usage line and, when the
+// round called a tool, one trace line.
+export type ChatJsonlLine = ChatMessage | ChatUsageLine | ChatTraceLine;
+
+export type ChatRecord = {
   id: string;
   title: string;
   createdAt: string;
@@ -48,7 +55,7 @@ function messagesPath(chatId: string): string {
   return join(resolveDataDir(), "chats", `${chatId}.jsonl`);
 }
 
-async function readChats(): Promise<ChatRecord[]> {
+export async function readChats(): Promise<ChatRecord[]> {
   const chats = await readJsonFile<ChatRecord[]>(
     join(resolveDataDir(), chatsFileName),
     [],
@@ -61,11 +68,72 @@ async function writeChats(chats: ChatRecord[]): Promise<void> {
   await writeJsonFile(join(resolveDataDir(), chatsFileName), chats);
 }
 
-async function readChatMessages(chatId: string): Promise<ChatMessage[]> {
-  return readJsonlFile<ChatMessage>(messagesPath(chatId));
+function isChatMessage(line: ChatJsonlLine): line is ChatMessage {
+  return "role" in line;
 }
 
-function readMessageText(body: unknown): string {
+// Usage lines are telemetry, not conversation: the chat view and the agent
+// history must never see them.
+export async function readChatMessages(chatId: string): Promise<ChatMessage[]> {
+  const lines = await readJsonlFile<ChatJsonlLine>(messagesPath(chatId));
+
+  return lines.filter(isChatMessage);
+}
+
+// Owner C's /stats aggregation reads usage lines through this helper.
+export async function readChatUsageLines(
+  chatId: string,
+): Promise<ChatUsageLine[]> {
+  const lines = await readJsonlFile<ChatJsonlLine>(messagesPath(chatId));
+
+  return lines.filter(
+    (line): line is ChatUsageLine => "type" in line && line.type === "usage",
+  );
+}
+
+// Tool-call history for the trace tab.
+export async function readChatTraceLines(
+  chatId: string,
+): Promise<ChatTraceLine[]> {
+  const lines = await readJsonlFile<ChatJsonlLine>(messagesPath(chatId));
+
+  return lines.filter(
+    (line): line is ChatTraceLine => "type" in line && line.type === "trace",
+  );
+}
+
+export async function findChatRecord(
+  chatId: string,
+): Promise<ChatRecord | undefined> {
+  const chats = await readChats();
+
+  return chats.find((item) => item.id === chatId);
+}
+
+// Appends one message line. Only the stream route and the legacy message route
+// call this, so the JSONL stays the single source of truth for a conversation.
+export async function appendChatMessage(
+  chatId: string,
+  role: ChatRole,
+  content: string,
+): Promise<ChatMessage> {
+  const chatMessage = createChatMessage(role, content);
+
+  await appendJsonlFile(messagesPath(chatId), chatMessage);
+  return chatMessage;
+}
+
+// Exactly one usage line per round, written even when the round was cut short.
+export async function appendChatUsage(line: ChatUsageLine): Promise<void> {
+  await appendJsonlFile(messagesPath(line.chatId), line);
+}
+
+// One trace line per round that called at least one tool.
+export async function appendChatTrace(line: ChatTraceLine): Promise<void> {
+  await appendJsonlFile(messagesPath(line.chatId), line);
+}
+
+export function readMessageText(body: unknown): string {
   if (
     typeof body === "object" &&
     body !== null &&
@@ -78,8 +146,8 @@ function readMessageText(body: unknown): string {
   return "";
 }
 
-// TODO(owner B): replace the echo path with the resume agent loop. The SSE
-// route is registered in routes/chat-stream.ts.
+// The agent loop lives in chat-stream.ts. The legacy echo route below stays only
+// until owner D switches Chat.svelte to streamChatReply; drop it afterwards.
 export function registerChatRoutes(app: Express): void {
   app.get(`${apiPrefix}/chats`, async (_request, response) => {
     sendSuccess(response, await readChats());

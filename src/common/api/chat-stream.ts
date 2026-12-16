@@ -49,7 +49,8 @@ function parseSseFrame(frame: string): ChatStreamEvent | undefined {
   }
 }
 
-// TODO(owner B): implement POST /api/chats/:chatId/stream with this event contract.
+// Server side is live in server/routes/chat-stream.ts; the six payloads are
+// frozen in $shared/chat, so this parser needs no change when the backend grows.
 // TODO(owner D): call this from Chat.svelte and wire the stop button to the abort signal.
 export async function streamChatReply(
   options: StreamChatReplyOptions,

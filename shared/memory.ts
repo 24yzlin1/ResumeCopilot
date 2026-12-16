@@ -11,5 +11,6 @@ export interface MemoryRecord {
   createdAt: string;
 }
 
-// TODO(owner B): extend this contract when the save_memory tool and the
-// profile memory list need more fields.
+// Written by the agent's save_memory tool (source "chat") and by the interview
+// write-back path (source "interview"). GET /api/memories returns the records
+// already sorted newest first, so the profile list renders them as-is.

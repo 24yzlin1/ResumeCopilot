@@ -10,7 +10,7 @@ export interface SseStream {
   close(): void;
 }
 
-// TODO(owner B): use this stream from the chat SSE route.
+// Used by the chat SSE route (server/routes/chat-stream.ts, owner B).
 // TODO(owner C): use this stream from the interview answers route.
 export function createSseStream(response: Response): SseStream {
   response.status(200);
