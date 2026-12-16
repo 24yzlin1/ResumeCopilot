@@ -76,3 +76,32 @@ export interface ChatUsageLine {
   durationMilliseconds: number;
   createdAt: string;
 }
+
+// Tool calls of one round, persisted as a `trace` line right after the usage
+// line. Rounds that never called a tool do not write this line.
+export interface ChatTraceLine {
+  type: "trace";
+  roundId: string;
+  chatId: string;
+  toolCalls: ToolCallRecord[];
+  createdAt: string;
+}
+
+// GET /api/chats/:chatId/trace returns one entry per traced round, oldest first.
+export interface ChatTraceRound {
+  roundId: string;
+  createdAt: string;
+  toolCalls: ToolCallRecord[];
+}
+
+// GET /api/chats/:chatId/stats aggregates the usage lines of one conversation.
+export interface ChatStats {
+  roundCount: number;
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  toolCallCount: number;
+  // Rounds that were aborted or errored; their token counts are lower bounds.
+  partialRoundCount: number;
+  rounds: ChatUsageLine[];
+}

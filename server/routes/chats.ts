@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 
-import type { ChatUsageLine } from "../../shared/chat.js";
+import type { ChatTraceLine, ChatUsageLine } from "../../shared/chat.js";
 import { ResponseCode } from "../../shared/response.js";
 import { readJsonFile, writeJsonFile } from "../json-store.js";
 import { appendJsonlFile, readJsonlFile } from "../jsonl-store.js";
@@ -24,8 +24,9 @@ export type ChatMessage = {
   createdAt: string;
 };
 
-// A conversation JSONL holds message lines plus one usage line per round.
-export type ChatJsonlLine = ChatMessage | ChatUsageLine;
+// A conversation JSONL holds message lines plus one usage line and, when the
+// round called a tool, one trace line.
+export type ChatJsonlLine = ChatMessage | ChatUsageLine | ChatTraceLine;
 
 export type ChatRecord = {
   id: string;
@@ -90,6 +91,17 @@ export async function readChatUsageLines(
   );
 }
 
+// Tool-call history for the trace tab.
+export async function readChatTraceLines(
+  chatId: string,
+): Promise<ChatTraceLine[]> {
+  const lines = await readJsonlFile<ChatJsonlLine>(messagesPath(chatId));
+
+  return lines.filter(
+    (line): line is ChatTraceLine => "type" in line && line.type === "trace",
+  );
+}
+
 export async function findChatRecord(
   chatId: string,
 ): Promise<ChatRecord | undefined> {
@@ -113,6 +125,11 @@ export async function appendChatMessage(
 
 // Exactly one usage line per round, written even when the round was cut short.
 export async function appendChatUsage(line: ChatUsageLine): Promise<void> {
+  await appendJsonlFile(messagesPath(line.chatId), line);
+}
+
+// One trace line per round that called at least one tool.
+export async function appendChatTrace(line: ChatTraceLine): Promise<void> {
   await appendJsonlFile(messagesPath(line.chatId), line);
 }
 
