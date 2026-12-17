@@ -1,9 +1,8 @@
 <script lang="ts">
-  import { RiAddLine, RiMicLine } from "remixicon-svelte";
+  import { RiAddLine } from "remixicon-svelte";
 
   import * as Page from "@/common/components/page";
   import { Button } from "$lib/components/ui/button";
-  import * as Empty from "$lib/components/ui/empty";
 
   import InterviewCreateSheet from "./InterviewCreateSheet.svelte";
 
@@ -30,12 +29,7 @@
 
   <Page.Body>
     <Page.Container>
-      <Empty.Root class={["border-none"]}>
-        <Empty.Media variant="icon">
-          <RiMicLine />
-        </Empty.Media>
-        <Empty.Title>还没有面试任务</Empty.Title>
-      </Empty.Root>
+      <!-- TODO(owner E): render the loaded interview list. -->
     </Page.Container>
   </Page.Body>
 </Page.Root>

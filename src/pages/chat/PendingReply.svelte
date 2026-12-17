@@ -1,17 +1,11 @@
-﻿<script lang="ts">
+<script lang="ts">
+  import { onMount } from "svelte";
   import type { PendingReplyState } from "$shared/chat";
-  import {
-    RiBrainLine,
-    RiCheckLine,
-    RiRefreshLine,
-    RiRobot2Line,
-    RiStopCircleLine,
-  } from "remixicon-svelte";
+  import { RiBrainLine, RiRobot2Line } from "remixicon-svelte";
 
-  import * as Alert from "$lib/components/ui/alert";
+  import Markdown from "@/common/components/Markdown.svelte";
   import * as Avatar from "$lib/components/ui/avatar";
   import * as Bubble from "$lib/components/ui/bubble";
-  import { Button } from "$lib/components/ui/button";
   import * as Marker from "$lib/components/ui/marker";
   import * as Message from "$lib/components/ui/message";
   import { Spinner } from "$lib/components/ui/spinner";
@@ -20,13 +14,50 @@
 
   const {
     reply,
-    onStop,
-    onRetry,
+    onReveal,
   }: {
     reply: PendingReplyState | null;
-    onStop: () => void;
-    onRetry: () => void;
+    onReveal?: () => void;
   } = $props();
+
+  const targetContent = $derived(reply?.content ?? "");
+  let visibleLength = $state(0);
+  const visibleContent = $derived(
+    targetContent.slice(0, Math.floor(visibleLength)),
+  );
+  const isRevealing = $derived(visibleLength < targetContent.length);
+
+  $effect(() => {
+    const length = visibleContent.length;
+
+    if (length > 0) {
+      onReveal?.();
+    }
+  });
+
+  onMount(() => {
+    let frameId = 0;
+    let lastTime = performance.now();
+
+    const step = (now: number): void => {
+      const elapsed = Math.min(now - lastTime, 100) / 1000;
+      lastTime = now;
+      const targetLength = targetContent.length;
+
+      if (visibleLength < targetLength) {
+        const remaining = targetLength - visibleLength;
+        const speed = 36 + Math.min(remaining * 2.5, 220);
+        visibleLength = Math.min(targetLength, visibleLength + elapsed * speed);
+      } else if (visibleLength > targetLength) {
+        visibleLength = targetLength;
+      }
+
+      frameId = requestAnimationFrame(step);
+    };
+
+    frameId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frameId);
+  });
 </script>
 
 {#if reply !== null}
@@ -50,18 +81,16 @@
             "text-sm",
           ]}
         >
-          {#if reply.errorMessage === undefined}
-            <Spinner class={["size-3"]} />
-          {/if}
+          <Spinner class={["size-3"]} />
           <span>{reply.statusLine}</span>
         </div>
 
         <TraceList toolCalls={reply.toolCalls} />
 
-        {#if reply.content.length > 0}
+        {#if visibleContent.length > 0}
           <Bubble.Root variant="muted">
-            <Bubble.Content class={["whitespace-pre-wrap"]}>
-              {reply.content}<span class={["animate-pulse"]}>▍</span>
+            <Bubble.Content>
+              <Markdown markdown={visibleContent} streaming={isRevealing} />
             </Bubble.Content>
           </Bubble.Root>
         {/if}
@@ -74,38 +103,6 @@
             </Marker.Content>
           </Marker.Root>
         {/if}
-
-        {#if reply.errorMessage !== undefined}
-          <Alert.Root variant="destructive">
-            <Alert.Title>回复生成中断</Alert.Title>
-            <Alert.Description>{reply.errorMessage}</Alert.Description>
-          </Alert.Root>
-        {/if}
-
-        <div class={["flex", "items-center", "gap-1"]}>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={reply.errorMessage !== undefined}
-            onclick={onStop}
-          >
-            <RiStopCircleLine />
-            停止
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={reply.errorMessage === undefined}
-            onclick={onRetry}
-          >
-            <RiRefreshLine />
-            重试
-          </Button>
-          <Button variant="ghost" size="sm" disabled title="待后端提供采纳接口">
-            <RiCheckLine />
-            采纳为简历修改
-          </Button>
-        </div>
       </div>
     </Message.Content>
   </Message.Root>

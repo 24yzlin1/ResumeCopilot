@@ -1,8 +1,5 @@
 ﻿<script lang="ts">
   import type { ToolCallRecord } from "$shared/chat";
-  import { RiTimeLine } from "remixicon-svelte";
-
-  import * as Empty from "$lib/components/ui/empty";
 
   import TraceList from "./TraceList.svelte";
 
@@ -10,13 +7,6 @@
   const toolCalls = $state<ToolCallRecord[]>([]);
 </script>
 
-<div class={["flex", "h-full", "flex-col", "gap-4", "px-6", "py-6"]}>
+<div class={["flex", "flex-col", "gap-4"]}>
   <TraceList {toolCalls} />
-
-  <Empty.Root class={["border-none"]}>
-    <Empty.Media variant="icon">
-      <RiTimeLine />
-    </Empty.Media>
-    <Empty.Title>暂无执行轨迹</Empty.Title>
-  </Empty.Root>
 </div>

@@ -1,29 +1,25 @@
 <script lang="ts">
   import {
-    RiAddLine, RiCheckLine, RiCloseLine, RiCodeLine,
-    RiFileExcel2Line, RiFileLine, RiFilePdf2Line, RiFilePpt2Line,
-    RiFileTextLine, RiFileWordLine, RiFileZipLine, RiImageLine,
-    RiRefreshLine, RiSendPlane2Line,
+    RiAddLine, RiCheckLine, RiCloseLine, RiFileLine, RiSendPlane2Line,
+    RiStopCircleLine,
   } from "remixicon-svelte";
+  import { toast } from "svelte-sonner";
 
   import type { ProfileFileRecord } from "$shared/profile";
 
   import * as Attachment from "$lib/components/ui/attachment";
   import { Button } from "$lib/components/ui/button";
-  import { Spinner } from "$lib/components/ui/spinner";
   import { Textarea } from "$lib/components/ui/textarea";
 
   import { uploadProfileFile } from "@/common/api/profiles";
   import { resolveRequestError } from "@/common/errors";
 
-  type FileIcon = typeof RiFileLine;
-  type UploadPhase = "uploading" | "parsing" | "parsed" | "failed";
+  type UploadPhase = "uploading" | "parsing" | "parsed";
 
   interface UploadEntry {
     key: string;
     file: File;
     phase: UploadPhase;
-    error?: string;
     record?: ProfileFileRecord;
   }
 
@@ -31,10 +27,14 @@
     onSend,
     voiceMode = $bindable(false),
     sttText = "",
+    streaming = false,
+    onStop,
   }: {
     onSend: (message: string) => void;
     voiceMode?: boolean;
     sttText?: string;
+    streaming?: boolean;
+    onStop?: () => void;
   } = $props();
 
   let message = $state("");
@@ -55,50 +55,6 @@
     }
   });
 
-  function resolveFileIcon(file: File): FileIcon {
-    const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
-
-    switch (extension) {
-      case "pdf": return RiFilePdf2Line;
-      case "doc":
-      case "docx": return RiFileWordLine;
-      case "xls":
-      case "xlsx":
-      case "csv": return RiFileExcel2Line;
-      case "ppt":
-      case "pptx": return RiFilePpt2Line;
-      case "png":
-      case "jpg":
-      case "jpeg":
-      case "gif":
-      case "webp":
-      case "svg": return RiImageLine;
-      case "zip":
-      case "rar":
-      case "7z": return RiFileZipLine;
-      case "md":
-      case "txt": return RiFileTextLine;
-      case "ts":
-      case "js":
-      case "json":
-      case "svelte":
-      case "css":
-      case "html":
-      case "py":
-      case "go": return RiCodeLine;
-      default: return RiFileLine;
-    }
-  }
-
-  function phaseLabel(entry: UploadEntry): string {
-    switch (entry.phase) {
-      case "uploading": return "上传中";
-      case "parsing": return "解析中";
-      case "parsed": return "已解析";
-      case "failed": return "上传失败";
-    }
-  }
-
   function patchEntry(key: string, patch: Partial<UploadEntry>): void {
     const index = entries.findIndex((item) => item.key === key);
 
@@ -108,7 +64,7 @@
   }
 
   async function uploadEntry(key: string, file: File): Promise<void> {
-    patchEntry(key, { phase: "uploading", error: undefined });
+    patchEntry(key, { phase: "uploading" });
 
     try {
       const record = await uploadProfileFile(file);
@@ -117,7 +73,8 @@
       // record means server-side parsing has already finished.
       patchEntry(key, { phase: "parsed" });
     } catch (error) {
-      patchEntry(key, { phase: "failed", error: resolveRequestError(error) });
+      toast.error(resolveRequestError(error));
+      removeFile(key);
     }
   }
 
@@ -140,16 +97,12 @@
     input.value = "";
   }
 
-  function retryUpload(entry: UploadEntry): void {
-    void uploadEntry(entry.key, entry.file);
-  }
-
   function removeFile(key: string): void {
     entries = entries.filter((entry) => entry.key !== key);
   }
 
   function send(): void {
-    if (!canSend) {
+    if (streaming || !canSend) {
       return;
     }
 
@@ -176,37 +129,22 @@
     {#if entries.length > 0}
       <Attachment.Group class={["px-6"]}>
         {#each entries as entry (entry.key)}
-          {@const Icon = resolveFileIcon(entry.file)}
           <Attachment.Root class={["max-w-52"]}>
             <Attachment.Media>
-              {#if entry.phase === "uploading" || entry.phase === "parsing"}
-                <Spinner class={["size-5"]} />
-              {:else if entry.phase === "parsed"}
+              {#if entry.phase === "parsed"}
                 <RiCheckLine class="size-5" />
               {:else}
-                <Icon />
+                <!-- TODO: upload loading state -->
+                <RiFileLine class="size-5" />
               {/if}
             </Attachment.Media>
             <Attachment.Content>
               <Attachment.Title>{entry.file.name}</Attachment.Title>
-              <Attachment.Description>
-                {#if entry.phase === "failed"}
-                  上传失败：{entry.error ?? "请重试"}
-                {:else}
-                  {phaseLabel(entry)}
-                {/if}
-              </Attachment.Description>
+              {#if entry.phase === "parsed"}
+                <Attachment.Description>已解析</Attachment.Description>
+              {/if}
             </Attachment.Content>
             <Attachment.Actions>
-              {#if entry.phase === "failed"}
-                <Attachment.Action
-                  aria-label="重试上传"
-                  title="重试上传"
-                  onclick={() => retryUpload(entry)}
-                >
-                  <RiRefreshLine />
-                </Attachment.Action>
-              {/if}
               <Attachment.Action
                 aria-label="移除附件"
                 onclick={() => removeFile(entry.key)}
@@ -243,15 +181,26 @@
         rows={1}
         onkeydown={handleKeydown}
       />
-      <Button
-        size="icon"
-        aria-label="发送"
-        title="发送"
-        disabled={!canSend}
-        onclick={send}
-      >
-        <RiSendPlane2Line />
-      </Button>
+      {#if streaming}
+        <Button
+          size="icon"
+          aria-label="停止输出"
+          title="停止输出"
+          onclick={() => onStop?.()}
+        >
+          <RiStopCircleLine />
+        </Button>
+      {:else}
+        <Button
+          size="icon"
+          aria-label="发送"
+          title="发送"
+          disabled={!canSend}
+          onclick={send}
+        >
+          <RiSendPlane2Line />
+        </Button>
+      {/if}
     </div>
   </div>
 </section>

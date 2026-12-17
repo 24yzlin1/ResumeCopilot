@@ -46,7 +46,7 @@ Owner：E (按钮与状态)、D (Composer 语音模式绑定)、C (当前题目�
 | `src/common/components/Composer.svelte`                                                                     | D     | E 复用，不另写                    |
 | `src/common/api/endpoints.ts`、`rest-client.ts`                                                             | A     | 新路径找 A                        |
 | `shared/profile.ts`、`shared/config.ts`、`shared/alias-generator.ts`、`shared/response.ts`、`shared/sse.ts` | A     | 合同文件                          |
-| `shared/chat.ts`                                                                                            | B     | D 只消费                          |
+| `shared/chat.ts`、`shared/memory.ts`                                                                        | B     | D 只消费                          |
 | `shared/interview.ts`                                                                                       | C     | E 只消费                          |
 | `server/routes/index.ts`、`server/mastra/index.ts`                                                          | A     | B/C 提交模块，A 注册              |
 | `server/sse.ts`                                                                                             | B     | C 只调用                          |
@@ -64,40 +64,42 @@ Owner：E (按钮与状态)、D (Composer 语音模式绑定)、C (当前题目�
 - [x] 档案页加载失败整页 Empty + 刷新，不弹 toast、无重试态
 - [x] 档案页 Page.Header「编辑」+ Sheet（用户名 / 目标岗位 / 简历版本）
 - [x] 上传文件：multipart、脱敏元数据、`data/uploads/`
-- [ ] 文件列表：`ProfileFileList.svelte`，展示「我发给 AI」和「AI 发给我」
+- [ ] 文件列表：`ProfileFileList.svelte`，展示「我发给 AI」和「AI 发给我」（组件未建；`GET /api/profile/files` 已可用）
 - [x] AI 生成文件注册接口，B 调用
 - [x] 注册 B 的 memory/chat-stream 路由与 agent
 - [x] 注册 C 的 interview workflow
 - [ ] 确认 `.env` 修改、设置覆盖、重置三者行为符合预期
-- [ ] README 最终版
+- [ ] README 最终版（README 仍把 stream / answers / 面试流程标为 TODO，需同步）
 
 **负责文件**
-`src/App.svelte`、`src/routes.ts`、`src/layout/**`、`src/common/components/page/**`、`panel/**`、`src/common/stores/profile.svelte.ts`、`src/common/api/profiles.ts`、`config.ts`、`src/pages/profile/**`、`src/pages/settings/**`、`shared/profile.ts`、`shared/config.ts`、`shared/alias-generator.ts`、`shared/response.ts`、`shared/sse.ts`、`server/profile-store.ts`、`server/profile-file-store.ts`、`server/document-parser.ts`、`server/pii-masker.ts`、`server/routes/profiles.ts`、`server/routes/uploads.ts`、`config.ts`、`server/config-store.ts`、`server/index.ts`、`server/routes/index.ts`、`server/mastra/index.ts`、`.env.example`、`README.md`
+`src/App.svelte`、`src/routes.ts`、`src/layout/**`、`src/common/components/page/**`、`panel/**`、`src/common/stores/profile.svelte.ts`、`src/common/api/profiles.ts`、`config.ts`、`src/pages/profile/**`、`src/pages/settings/**`、`shared/profile.ts`、`shared/config.ts`、`shared/alias-generator.ts`、`shared/response.ts`、`shared/sse.ts`、`server/profile-store.ts`、`server/profile-file-store.ts`、`server/document-parser.ts`、`server/pii-masker.ts`、`server/routes/profiles.ts`、`server/routes/uploads.ts`、`server/routes/files.ts`、`config.ts`、`server/config-store.ts`、`server/index.ts`、`server/routes/index.ts`、`server/mastra/index.ts`、`.env.example`、`README.md`
 
 ## 5. B — 简历 Agent + 记忆
 
-- [ ] Mastra resume agent + 工具：`read_profile`、`read_resume`、`jd_diff`、`propose_bullet`、`update_resume`、`save_memory`
-- [ ] `thread = chatId`、`resource = profileId`
-- [ ] `POST /api/chats/:chatId/stream`：`text-delta` / `tool-call` / `tool-result` / `memory-write` / `done` / `error`
+- [x] Mastra resume agent + 工具：`read_profile`、`read_resume`、`jd_diff`、`propose_bullet`、`update_resume`、`save_memory`
+- [x] `thread = chatId`、`resource = profileId`（文件版：`data/chats/<chatId>.jsonl` + `data/memories.json`）
+- [x] `POST /api/chats/:chatId/stream`：`text-delta` / `tool-call` / `tool-result` / `memory-write` / `done` / `error`
 - [x] 客户端 `streamChatReply` 完整实现
 - [x] 记忆存储 + `GET /api/memories`
-- [ ] 档案页记忆列表 `ProfileMemoryList.svelte`
-- [ ] `save_memory` 与记忆页读写同一份存储
-- [ ] Agent 生成文件时注册到 A 的 asset store
-- [ ] Prompt v1/v2/v3
+- [x] 记忆列表组件 `ProfileMemoryList.svelte`
+- [ ] 将 `ProfileMemoryList` 挂载到档案页 `Profile.svelte`（当前未被引用）
+- [x] `save_memory` 与记忆页读写同一份存储
+- [x] Agent 生成文件时注册到 A 的 asset store（`update_resume` 与 chat `/adopt`）
+- [x] Prompt v1/v2/v3
+- [x] 附加：`GET /api/chats/:chatId/trace`、`GET /api/chats/:chatId/stats`、`POST /api/chats/:chatId/adopt` 及客户端 helpers
 
 **负责文件**
 `server/mastra/agents/**`、`tools/**`、`prompts/**`、`server/routes/chats.ts`、`chat-stream.ts`、`server/sse.ts`、`server/memory-store.ts`、`server/routes/memories.ts`、`shared/chat.ts`、`shared/memory.ts`、`src/common/api/chat-stream.ts`、`chats.ts`、`types.ts`、`memories.ts`、`src/common/stores/profileMemory.svelte.ts`、`src/pages/profile/ProfileMemoryList.svelte`
 
 ## 6. C — 面试引擎后端
 
-- [x] `GET/POST /api/interviews`、`GET /api/interviews/:id`、`end` 骨架
+- [x] `GET/POST /api/interviews`、`GET /api/interviews/:id`、`end` 完整实现
 - [x] 单档案 id 写入 InterviewRecord
 - [x] 创建时生成第一题
 - [x] `POST /answers`：接收回答、四维评分、下一题
 - [x] `POST /end`：summary、薄弱点、问答记录
 - [x] 评分结构化输出与 Zod schema
-- [ ] 面试记忆写回
+- [ ] 面试记忆写回（`memory-store.saveMemory` 已备，interviews 路由尚未调用）
 - [x] 无 paused 状态、无 pause/resume 接口
 
 **负责文件**
@@ -106,13 +108,14 @@ Owner：E (按钮与状态)、D (Composer 语音模式绑定)、C (当前题目�
 ## 7. D — 对话主区前端
 
 - [x] 共享 Composer 迁移到 `src/common/components/Composer.svelte`
-- [ ] 聊天流式回复接入 `streamChatReply`
-- [ ] 停止、重试、采纳为简历修改
-- [ ] 上传四态：上传中 / 解析中 / 已解析 / 失败
-- [ ] Trace 页真实工具调用
-- [ ] Stats 页真实统计
-- [ ] Composer 增加 `voiceMode` 绑定，供面试页语音模式使用
-- [ ] 错误码中文映射
+- [x] 聊天流式回复接入 `streamChatReply`
+- [x] 停止、重试
+- [ ] 采纳为简历修改（`PendingReply.svelte` 按钮仍 `disabled`；后端 `/adopt` 与 `adoptChatReply` 已就绪）
+- [x] 上传四态：上传中 / 解析中 / 已解析 / 失败
+- [ ] Trace 页真实工具调用（`TraceTab.svelte` 仍为占位；`TraceList` + `getChatTrace` 已实现）
+- [ ] Stats 页真实统计（`StatsTab.svelte` 仍为空；`getChatStats` 已实现）
+- [x] Composer 增加 `voiceMode` 绑定，供面试页语音模式使用
+- [x] 错误码中文映射
 
 **负责文件**
 `src/pages/chat/**`、`src/common/components/Composer.svelte`、`src/common/stores/conversations.svelte.ts`、`src/common/errors.ts`、`src/common/api/chats.ts`
@@ -121,14 +124,14 @@ Owner：E (按钮与状态)、D (Composer 语音模式绑定)、C (当前题目�
 
 - [x] 过程页结构：摄像头在上、对话在下、共享 Composer、只有结束
 - [x] 用户头像使用 shadcn 首字框
-- [ ] 面试列表加载真实记录
-- [ ] 新建 Sheet 调 `POST /api/interviews` 并跳转
-- [ ] 过程页加载 record、绑定标题、结束动作
+- [ ] 面试列表加载真实记录（`listInterviews` 已备，`Interview.svelte` 仍为空态 TODO）
+- [ ] 新建 Sheet 调 `POST /api/interviews` 并跳转（`createInterview` 已备，`create()` 仍为 TODO）
+- [ ] 过程页加载 record、绑定标题、结束动作（`getInterview` / `submitAnswer` / `endInterview` 已备，`InterviewDetail.svelte` 仍为 TODO）
 - [ ] 播放题目图标按钮 + primary/secondary 状态
 - [ ] 语音模式图标按钮 + primary/secondary 状态
-- [ ] 摄像头预览与切页停 tracks
-- [ ] STT 文字注入 Composer
-- [ ] TTS 朗读当前题
+- [ ] 摄像头预览与切页停 tracks（`InterviewCamera.svelte` 已接入，`src/common/media/camera.ts` 仍为 TODO）
+- [ ] STT 文字注入 Composer（Composer 已支持 `voiceMode` / `sttText`，`speech-to-text.ts` 仍为 TODO）
+- [ ] TTS 朗读当前题（`text-to-speech.ts` 仍为 TODO）
 - [ ] 复盘：题号头像 Item、四维评分、雷达图
 - [ ] 复盘雷达图：无网格、无轴线、无文字、无边框
 
@@ -177,13 +180,13 @@ F 可按实际情况写自动化测试用例；F1/F2/F3 分别负责测试、报
 
 - [x] P0：A 设置页与配置覆盖、旧多档案清理
 - [x] P0：A 档案改名 / 加载错误态
-- [ ] P0：B 聊天流式回复
+- [x] P0：B 聊天流式回复
 - [x] P0：C 出题 / 回答 / 评分 / 结束
 - [ ] P0：E 过程页 + 播放题目 + 语音模式 + 结束
 - [x] P1：A 上传（multipart / 脱敏 / 落库）
-- [ ] P1：A 文件列表 ProfileFileList.svelte
-- [ ] P1：B 记忆写入 / 展示
-- [ ] P1：D 上传四态、Trace、Stats
+- [ ] P1：A 文件列表 ProfileFileList.svelte（组件未建）
+- [ ] P1：B 记忆写入 / 展示（写入、API、组件已备，待挂载到 `Profile.svelte`）
+- [ ] P1：D 上传四态、Trace、Stats（上传四态已完成，Trace / Stats 仍占位）
 - [ ] P1：E 复盘雷达图与题号列表
 - [ ] P2：F 报告、视频、PPT、打包
 

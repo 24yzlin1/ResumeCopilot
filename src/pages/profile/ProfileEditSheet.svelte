@@ -7,7 +7,6 @@
   import * as Field from "$lib/components/ui/field";
   import { Input } from "$lib/components/ui/input";
   import * as Sheet from "$lib/components/ui/sheet";
-  import { Spinner } from "$lib/components/ui/spinner";
 
   let { open = $bindable(false) }: { open?: boolean } = $props();
 
@@ -103,9 +102,7 @@
           void save();
         }}
       >
-        {#if saving}
-          <Spinner class="size-3" />
-        {/if}
+        <!-- TODO: saving loading state -->
         保存
       </Button>
     </Sheet.Footer>

@@ -127,9 +127,6 @@
               </CodeBlock.Root>
             {/if}
 
-            {#if call.errorMessage !== undefined}
-              <p class={["text-destructive", "text-xs"]}>{call.errorMessage}</p>
-            {/if}
           </div>
         </Trace.CollapsibleContent>
       </Trace.Collapsible>

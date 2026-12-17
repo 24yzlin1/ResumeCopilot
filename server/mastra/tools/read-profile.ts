@@ -7,7 +7,7 @@ import { ensureCurrentProfile } from "../../profile-store.js";
 export const readProfileTool = createTool({
   id: "read_profile",
   description:
-    "读取当前求职档案：姓名、目标岗位、简历版本，以及已上传和已生成文件的概况。回答涉及岗位或简历版本时先调用它。",
+    "读取当前求职档案：姓名、目标岗位、简历版本，以及已上传和已生成文件的概况。只在用户明确询问档案、岗位或简历版本信息时调用；问候或闲聊不要调用。",
   inputSchema: z.object({}),
   outputSchema: z.object({
     name: z.string(),

@@ -1,6 +1,8 @@
 ﻿<script lang="ts">
+  import { tick } from "svelte";
   import { RiRobot2Line } from "remixicon-svelte";
   import { push, router } from "svelte-spa-router";
+  import { toast } from "svelte-sonner";
 
   import type { ChatStreamEvent, PendingReplyState } from "$shared/chat";
   import { createChat, getChat } from "@/common/api/chats";
@@ -14,7 +16,9 @@
   import * as Message from "$lib/components/ui/message";
   import * as Tabs from "$lib/components/ui/tabs";
 
+  import * as Page from "@/common/components/page";
   import Composer from "@/common/components/Composer.svelte";
+  import Markdown from "@/common/components/Markdown.svelte";
 
   import PendingReply from "./PendingReply.svelte";
   import StatsTab from "./StatsTab.svelte";
@@ -33,9 +37,10 @@
 
   let messages = $state<ChatMessage[]>([]);
   let pendingReply = $state<PendingReplyState | null>(null);
+  let messagesViewport = $state<HTMLElement | null>(null);
   let abortController: AbortController | undefined;
-  let lastRequest: { chatId: string; message: string } | null = null;
   let loadedChatId: string | undefined;
+  let scrollQueued = false;
 
   function resolveGreeting(): string {
     const hour = new Date().getHours();
@@ -68,15 +73,85 @@
     let active = true;
     void getChat(currentChatId)
       .then((chat) => {
-        if (active) messages = chat.messages;
+        if (!active) {
+          return;
+        }
+
+        messages = chat.messages;
+        void scrollToBottom();
+
+        const pending = conversations.pendingSend;
+        if (pending !== null && pending.chatId === currentChatId) {
+          conversations.pendingSend = null;
+          void runStream(currentChatId, pending.message);
+        }
       })
       .catch(() => {
-        if (active) messages = [];
+        if (active) {
+          messages = [];
+        }
       });
 
     return () => {
       active = false;
     };
+  });
+
+  async function scrollToMessage(messageId: string): Promise<void> {
+    await tick();
+
+    if (messagesViewport === null) {
+      return;
+    }
+
+    const element = messagesViewport.querySelector<HTMLElement>(
+      `#message-${messageId}`,
+    );
+
+    if (element === null) {
+      return;
+    }
+
+    const viewportTop = messagesViewport.getBoundingClientRect().top;
+    const elementTop = element.getBoundingClientRect().top;
+    const targetTop = messagesViewport.scrollTop + (elementTop - viewportTop);
+
+    messagesViewport.scrollTo({ top: targetTop, behavior: "smooth" });
+  }
+
+  async function scrollToBottom(): Promise<void> {
+    if (scrollQueued) {
+      return;
+    }
+
+    scrollQueued = true;
+    await tick();
+    scrollQueued = false;
+
+    if (messagesViewport === null) {
+      return;
+    }
+
+    messagesViewport.scrollTop = messagesViewport.scrollHeight;
+  }
+
+  $effect(() => {
+    const reply = pendingReply;
+
+    if (reply !== null) {
+      void reply.toolCalls.length;
+      void reply.memoryLabels?.length;
+
+      if (reply.toolCalls.length > 0) {
+        void scrollToBottom();
+      }
+      return;
+    }
+
+    const last = messages.at(-1);
+    if (last?.role === "assistant") {
+      void scrollToBottom();
+    }
   });
 
   function handleTabChange(value: string): void {
@@ -93,6 +168,20 @@
       content,
       createdAt: new Date().toISOString(),
     };
+  }
+
+  function finalizePendingReply(): void {
+    const reply = pendingReply;
+
+    if (reply === null) {
+      return;
+    }
+
+    if (reply.content.trim().length > 0) {
+      messages = [...messages, localMessage("assistant", reply.content)];
+    }
+
+    pendingReply = null;
   }
 
   function applyEvent(event: ChatStreamEvent): void {
@@ -130,6 +219,11 @@
           call.status = event.data.status;
           call.errorMessage = event.data.errorMessage;
         }
+        if (event.data.status === "error") {
+          toast.error(
+            resolveRequestError(event.data.errorMessage ?? "工具调用失败"),
+          );
+        }
         break;
       }
       case "memory-write":
@@ -139,10 +233,15 @@
         messages = [...messages, localMessage("assistant", event.data.content)];
         pendingReply = null;
         break;
-      case "error":
-        reply.errorMessage = resolveErrorMessage(event.data.code, event.data.message);
-        reply.statusLine = "回复生成中断";
+      case "error": {
+        const message = resolveErrorMessage(
+          event.data.code,
+          event.data.message,
+        );
+        toast.error(message);
+        finalizePendingReply();
         break;
+      }
     }
   }
 
@@ -150,14 +249,21 @@
     abortController?.abort();
     const controller = new AbortController();
     abortController = controller;
-    lastRequest = { chatId: targetChatId, message };
 
     // The stream route persists both sides, so only mirror the user bubble
     // locally when it is not already the freshly created opening message.
     const last = messages.at(-1);
-    if (last?.role !== "user" || last.content !== message) {
-      messages = [...messages, localMessage("user", message)];
+    let userMessageId: string;
+
+    if (last?.role === "user" && last.content === message) {
+      userMessageId = last.id;
+    } else {
+      const userMessage = localMessage("user", message);
+      userMessageId = userMessage.id;
+      messages = [...messages, userMessage];
     }
+
+    void scrollToMessage(userMessageId);
 
     pendingReply = {
       content: "",
@@ -173,10 +279,14 @@
         signal: controller.signal,
         onEvent: applyEvent,
       });
+
+      if (pendingReply !== null) {
+        finalizePendingReply();
+      }
     } catch (error) {
-      if (pendingReply !== null && !controller.signal.aborted) {
-        pendingReply.errorMessage = resolveRequestError(error);
-        pendingReply.statusLine = "回复生成中断";
+      if (!controller.signal.aborted) {
+        toast.error(resolveRequestError(error));
+        finalizePendingReply();
       }
     } finally {
       if (abortController === controller) {
@@ -199,8 +309,9 @@
       }
       conversations.upsert(chat);
       messages = chat.messages;
+      conversations.pendingSend = { chatId: chat.id, message };
       await push(`/chat/${chat.id}`);
-      targetChatId = chat.id;
+      return;
     }
 
     await runStream(targetChatId, message);
@@ -209,96 +320,97 @@
   function stopStream(): void {
     abortController?.abort();
     abortController = undefined;
-    if (pendingReply !== null) {
-      pendingReply.statusLine = "已停止";
-    }
-  }
-
-  function retryStream(): void {
-    if (lastRequest === null) {
-      return;
-    }
-    void runStream(lastRequest.chatId, lastRequest.message);
+    finalizePendingReply();
   }
 </script>
 
-<div class={["flex", "h-full", "flex-col"]}>
+<Page.Root>
   {#if chatId !== undefined}
-    <div class={["flex", "items-center", "justify-end", "px-6", "h-9"]}>
-      <Tabs.Root value={activeTab} onValueChange={handleTabChange}>
-        <Tabs.List>
-          <Tabs.Trigger value="chat">对话</Tabs.Trigger>
-          <Tabs.Trigger value="trace">轨迹</Tabs.Trigger>
-          <Tabs.Trigger value="stats">统计</Tabs.Trigger>
-        </Tabs.List>
-      </Tabs.Root>
-    </div>
+    <Page.Header>
+      {#snippet title()}
+        <Tabs.Root value={activeTab} onValueChange={handleTabChange}>
+          <Tabs.List>
+            <Tabs.Trigger value="chat">对话</Tabs.Trigger>
+            <Tabs.Trigger value="trace">轨迹</Tabs.Trigger>
+            <Tabs.Trigger value="stats">统计</Tabs.Trigger>
+          </Tabs.List>
+        </Tabs.Root>
+      {/snippet}
+    </Page.Header>
   {/if}
 
-  {#if chatId === undefined}
-    <div class={["flex-1", "overflow-y-auto"]}>
-      <div
-        class={[
-          "mx-auto", "flex", "w-full", "max-w-2xl", "flex-col",
-          "gap-2", "px-6", "pt-16",
-        ]}
-      >
+  <Page.Body bind:ref={messagesViewport}>
+    {#if chatId === undefined}
+      <Page.Container class={["gap-2", "pt-16"]}>
         <h1 class={["text-2xl", "font-semibold"]}>接下来想做什么？</h1>
         <p class={["text-muted-foreground", "text-sm"]}>
           {displayName}，{greeting}。今天想从哪份简历开始？先把目标岗位聊清楚，剩下的慢慢来。
         </p>
-      </div>
-    </div>
-    <Composer onSend={handleSend} />
-  {:else if activeTab === "trace"}
-    <div class={["flex-1", "overflow-y-auto"]}>
-      <TraceTab />
-    </div>
-  {:else if activeTab === "stats"}
-    <div class={["flex-1", "overflow-y-auto"]}>
-      <StatsTab />
-    </div>
-  {:else}
-    <div class={["flex-1", "overflow-y-auto"]}>
-      <Message.Group
-        class={[
-          "mx-auto", "flex", "max-w-2xl", "flex-col",
-          "gap-4", "px-6", "py-8",
-        ]}
-      >
-        {#each messages as entry (entry.id)}
-          <Message.Root align={entry.role === "user" ? "end" : "start"}>
-            <Message.Avatar>
-              {#if entry.role === "user"}
-                <Avatar.Root>
-                  <Avatar.Fallback>{avatarLetter}</Avatar.Fallback>
-                </Avatar.Root>
-              {:else}
-                <Avatar.Root>
-                  <Avatar.Fallback>
-                    <RiRobot2Line class="size-4" />
-                  </Avatar.Fallback>
-                </Avatar.Root>
-              {/if}
-            </Message.Avatar>
-            <Message.Content>
-              <Bubble.Root variant={entry.role === "user" ? "default" : "muted"}>
-                <Bubble.Content class={["whitespace-pre-wrap"]}>
-                  {entry.content}
-                </Bubble.Content>
-              </Bubble.Root>
-            </Message.Content>
-          </Message.Root>
-        {/each}
-        {#if pendingReply !== null}
-          <PendingReply
-            reply={pendingReply}
-            onStop={stopStream}
-            onRetry={retryStream}
-          />
-        {/if}
-      </Message.Group>
-    </div>
-    <Composer onSend={handleSend} />
+      </Page.Container>
+    {:else if activeTab === "trace"}
+      <Page.Container>
+        <TraceTab />
+      </Page.Container>
+    {:else if activeTab === "stats"}
+      <Page.Container>
+        <StatsTab />
+      </Page.Container>
+    {:else}
+      <Page.Container class={["gap-4", "py-8"]}>
+        <Message.Group class={["flex", "flex-col", "gap-4"]}>
+          {#each messages as entry (entry.id)}
+            <Message.Root
+              align={entry.role === "user" ? "end" : "start"}
+              id={`message-${entry.id}`}
+            >
+              <Message.Avatar>
+                {#if entry.role === "user"}
+                  <Avatar.Root>
+                    <Avatar.Fallback>{avatarLetter}</Avatar.Fallback>
+                  </Avatar.Root>
+                {:else}
+                  <Avatar.Root>
+                    <Avatar.Fallback>
+                      <RiRobot2Line class="size-4" />
+                    </Avatar.Fallback>
+                  </Avatar.Root>
+                {/if}
+              </Message.Avatar>
+              <Message.Content>
+                <Bubble.Root
+                  variant={entry.role === "user" ? "default" : "muted"}
+                >
+                  {#if entry.role === "assistant"}
+                    <Bubble.Content>
+                      <Markdown markdown={entry.content} />
+                    </Bubble.Content>
+                  {:else}
+                    <Bubble.Content class={["whitespace-pre-wrap"]}>
+                      {entry.content}
+                    </Bubble.Content>
+                  {/if}
+                </Bubble.Root>
+              </Message.Content>
+            </Message.Root>
+          {/each}
+          {#if pendingReply !== null}
+            <PendingReply
+              reply={pendingReply}
+              onReveal={() => {
+                void scrollToBottom();
+              }}
+            />
+          {/if}
+        </Message.Group>
+      </Page.Container>
+    {/if}
+  </Page.Body>
+
+  {#if chatId === undefined || activeTab === "chat"}
+    <Composer
+      onSend={handleSend}
+      streaming={pendingReply !== null}
+      onStop={stopStream}
+    />
   {/if}
-</div>
+</Page.Root>

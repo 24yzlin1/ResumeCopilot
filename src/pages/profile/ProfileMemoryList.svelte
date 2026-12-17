@@ -1,20 +1,22 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { RiBrainLine, RiRefreshLine } from "remixicon-svelte";
+  import { toast } from "svelte-sonner";
 
-  import * as Panel from "@/common/components/panel";
   import { resolveRequestError } from "@/common/errors";
   import { profileMemoryStore } from "@/common/stores/profileMemory.svelte";
-  import { Button } from "$lib/components/ui/button";
   import * as Item from "$lib/components/ui/item";
-  import { Spinner } from "$lib/components/ui/spinner";
 
   const memories = $derived(profileMemoryStore.memories);
-  const loading = $derived(profileMemoryStore.loading);
   const error = $derived(profileMemoryStore.error);
 
+  $effect(() => {
+    if (error !== null) {
+      toast.error(resolveRequestError(error));
+    }
+  });
+
   onMount(() => {
-    void profileMemoryStore.load();
+    void profileMemoryStore.reload();
   });
 
   function formatSavedAt(value: string): string {
@@ -31,77 +33,34 @@
       minute: "2-digit",
     });
   }
-
-  async function refresh(): Promise<void> {
-    await profileMemoryStore.reload();
-  }
 </script>
 
-<Panel.Root>
-  <Panel.Header>
-    <Panel.Title>AI 的记忆</Panel.Title>
-    <Panel.Action>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label="刷新记忆"
-        title="刷新记忆"
-        disabled={loading}
-        onclick={() => {
-          void refresh();
-        }}
+{#if memories.length > 0}
+  <div class={["grid", "gap-3", "sm:grid-cols-2"]}>
+    {#each memories as memory (memory.id)}
+      <Item.Root
+        variant="muted"
+        class={[
+          "flex",
+          "h-44",
+          "min-w-0",
+          "flex-col",
+          "items-stretch",
+          "overflow-hidden",
+        ]}
       >
-        {#if loading}
-          <Spinner class="size-3" />
-        {:else}
-          <RiRefreshLine />
-        {/if}
-      </Button>
-    </Panel.Action>
-  </Panel.Header>
-
-  <Panel.Content>
-    {#if error !== null}
-      <div class={["flex", "flex-col", "items-start", "gap-2"]}>
-        <p class={["text-muted-foreground", "text-sm"]}>
-          {resolveRequestError(error)}
-        </p>
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={loading}
-          onclick={() => {
-            void refresh();
-          }}
-        >
-          重试
-        </Button>
-      </div>
-    {:else if memories.length === 0}
-      <p class={["text-muted-foreground", "text-sm"]}>
-        {loading
-          ? "正在加载记忆…"
-          : "还没有记忆。聊天里提到求职目标、时间线或长期偏好时会自动写进来。"}
-      </p>
-    {:else}
-      <Item.Group>
-        {#each memories as memory (memory.id)}
-          <Item.Root variant="outline" size="sm">
-            <Item.Media variant="icon">
-              <RiBrainLine />
-            </Item.Media>
-            <Item.Content>
-              <Item.Title>{memory.label}</Item.Title>
-              <Item.Description class={["whitespace-pre-wrap"]}>
-                {memory.content}
-              </Item.Description>
-            </Item.Content>
-            <Item.Description class={["shrink-0", "text-xs"]}>
-              {formatSavedAt(memory.createdAt)}
-            </Item.Description>
-          </Item.Root>
-        {/each}
-      </Item.Group>
-    {/if}
-  </Panel.Content>
-</Panel.Root>
+        <Item.Content class={["min-w-0"]}>
+          <Item.Title class={["max-w-full"]}>{memory.label}</Item.Title>
+          <Item.Description class={["line-clamp-4", "whitespace-pre-wrap"]}>
+            {memory.content}
+          </Item.Description>
+        </Item.Content>
+        <Item.Description class={["mt-auto", "shrink-0", "text-xs"]}>
+          {formatSavedAt(memory.createdAt)}
+        </Item.Description>
+      </Item.Root>
+    {/each}
+  </div>
+{:else}
+  <!-- TODO(owner B): loading state -->
+{/if}
