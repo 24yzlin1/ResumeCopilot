@@ -1,11 +1,11 @@
 ﻿<script lang="ts">
   import { tick } from "svelte";
-  import { RiRobot2Line } from "remixicon-svelte";
+  import { RiCheckLine, RiRobot2Line } from "remixicon-svelte";
   import { push, router } from "svelte-spa-router";
   import { toast } from "svelte-sonner";
 
   import type { ChatStreamEvent, PendingReplyState } from "$shared/chat";
-  import { createChat, getChat } from "@/common/api/chats";
+  import { adoptChatReply, createChat, getChat } from "@/common/api/chats";
   import { streamChatReply } from "@/common/api/chat-stream";
   import type { ChatMessage } from "@/common/api/types";
   import { conversations } from "@/common/stores/conversations.svelte";
@@ -13,6 +13,7 @@
   import { resolveErrorMessage, resolveRequestError } from "@/common/errors";
   import * as Avatar from "$lib/components/ui/avatar";
   import * as Bubble from "$lib/components/ui/bubble";
+  import { Button } from "$lib/components/ui/button";
   import * as Message from "$lib/components/ui/message";
   import * as Tabs from "$lib/components/ui/tabs";
 
@@ -41,6 +42,7 @@
   let abortController: AbortController | undefined;
   let loadedChatId: string | undefined;
   let scrollQueued = false;
+  let adoptingId = $state<string | null>(null);
 
   function resolveGreeting(): string {
     const hour = new Date().getHours();
@@ -322,6 +324,27 @@
     abortController = undefined;
     finalizePendingReply();
   }
+
+  async function handleAdopt(message: ChatMessage): Promise<void> {
+    if (
+      chatId === undefined ||
+      message.role !== "assistant" ||
+      adoptingId !== null
+    ) {
+      return;
+    }
+
+    adoptingId = message.id;
+
+    try {
+      await adoptChatReply(chatId, message.content);
+      toast.success("已采纳为简历修改");
+    } catch (error) {
+      toast.error(resolveRequestError(error));
+    } finally {
+      adoptingId = null;
+    }
+  }
 </script>
 
 <Page.Root>
@@ -349,11 +372,11 @@
       </Page.Container>
     {:else if activeTab === "trace"}
       <Page.Container>
-        <TraceTab />
+        <TraceTab {chatId} />
       </Page.Container>
     {:else if activeTab === "stats"}
       <Page.Container>
-        <StatsTab />
+        <StatsTab {chatId} />
       </Page.Container>
     {:else}
       <Page.Container class={["gap-4", "py-8"]}>
@@ -390,6 +413,19 @@
                     </Bubble.Content>
                   {/if}
                 </Bubble.Root>
+                {#if entry.role === "assistant" && entry.content.trim().length > 0}
+                  <div class={["flex", "justify-start"]}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={adoptingId !== null}
+                      onclick={() => handleAdopt(entry)}
+                    >
+                      <RiCheckLine />
+                      {adoptingId === entry.id ? "采纳中…" : "采纳为简历修改"}
+                    </Button>
+                  </div>
+                {/if}
               </Message.Content>
             </Message.Root>
           {/each}
