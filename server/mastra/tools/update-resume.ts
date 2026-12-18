@@ -12,6 +12,9 @@ const mimeTypesByExtension: Record<string, string> = {
   ".csv": "text/csv",
 };
 
+// The model sometimes proposes "张三的简历.docx" or "简历.pdf". The asset store
+// only accepts text payloads, so strip the unsupported extension instead of
+// producing names like "张三的简历.docx.md".
 function resolveGeneratedFileName(title: string): {
   name: string;
   mimeType: string;
@@ -23,7 +26,13 @@ function resolveGeneratedFileName(title: string): {
     extension === undefined ? undefined : mimeTypesByExtension[extension];
 
   if (mimeType === undefined) {
-    return { name: `${trimmedTitle}.md`, mimeType: "text/markdown" };
+    const baseName =
+      extensionMatch === null
+        ? trimmedTitle
+        : trimmedTitle.slice(0, -extensionMatch[0].length).trim();
+    const safeBaseName = baseName.length > 0 ? baseName : "generated-resume";
+
+    return { name: `${safeBaseName}.md`, mimeType: "text/markdown" };
   }
 
   return { name: trimmedTitle, mimeType };
@@ -34,7 +43,7 @@ function resolveGeneratedFileName(title: string): {
 export const updateResumeTool = createTool({
   id: "update_resume",
   description:
-    "生成一份文件并直接发送给用户，会出现在对话里的文件卡片和档案页的「AI 发给我的文件」中。用于产出改写后的简历、修改建议或用户要求的其他文本文件（支持 .md/.txt/.json/.csv），不会覆盖用户上传的原文件。",
+    "生成一份文件并直接发送给用户，会出现在对话里的文件卡片和档案页的「AI 发给我的文件」中，用户可直接点击卡片下载。用户要求生成、改写、导出或下载简历/文件时，必须调用本工具，不要只在聊天里输出正文。支持 .md/.txt/.json/.csv（其他后缀会按 .md 保存），不会覆盖用户上传的原文件。",
   inputSchema: z.object({
     title: z.string().min(2).max(maxTitleLength),
     content: z.string().min(20),
