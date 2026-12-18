@@ -3,9 +3,11 @@ import type { ProfileRecord } from "../../../shared/profile.js";
 
 // Prompt iterations for the resume agent. v1 is the original wording, v2 adds a
 // fixed answer structure, v3 adds the anti-fabrication and evidence rules that
-// the demo path relies on, and v4 stops the template from leaking into casual
-// greetings and limits tool calls to actual tasks. Keep every version
-// self-contained so switching is a one-line change.
+// the demo path relies on, v4 stops the template from leaking into casual
+// greetings and limits tool calls to actual tasks, v5 adds historical file
+// lookup, and v6 makes downloadable file delivery mandatory when the user asks
+// for a generated/exported resume. Keep every version self-contained so
+// switching is a one-line change.
 const promptV1 = [
   "你是简历优化与模拟面试助手。基于用户的求职档案、简历和记忆回答问题；需要修改简历时先说明要改哪一段；不编造用户经历。",
   "回答使用中文，语气克制，直接给结论和建议，不写客套话。",
@@ -42,7 +44,14 @@ const promptV5 = [
   "历史文件：用户提到「之前上传的文件」「之前生成的稿子」或需要比较多个文件时，先调用 list_files 查看历史文件并拿到 fileId，再调用 read_file 读取指定历史文件；不要只默认读取最新上传的文件。",
 ].join("\n");
 
-export type ResumePromptVersion = "v1" | "v2" | "v3" | "v4" | "v5";
+const promptV6 = [
+  promptV5,
+  "文件交付（最高优先级）：用户说「生成 / 写一份 / 改好 / 导出 / 发我 / 可以下载的」简历或任何文件时，本轮必须调用 update_resume 生成文件并发送给用户；不能只在聊天里输出正文，不能回答「无法生成文件 / 只能给建议 / 请自己复制」。调用成功后用一两句话说明已生成的文件名，并提示点击回复里的文件卡片下载，不要整段重复文件内容。",
+  "缺少简历原文时：如果 read_resume 返回 found=false、附件为空或档案信息很少，不要停在闲聊或反复追问；先用档案、记忆和用户本轮提供的经历调用 update_resume 生成一版可下载初稿，没把握的数字、时间、公司或成果统一写成「【待补充】」占位（不得编造），再在回复里说明补传原简历或补充哪些信息可以继续完善。",
+  "用户说已上传但 read_resume 找不到时：直接说明档案里目前没有可读取的简历文本，常见原因是文件为 .doc / .wps / 图片或扫描版 PDF、解析失败或上传未完成；请对方在聊天输入框左下角「+」改用 .pdf / .docx / .txt / .md 重新上传（扫描件需先转成可复制文字的 PDF），同时仍按上一条先生成初稿，不要只说「请上传简历」就结束本轮。",
+].join("\n");
+
+export type ResumePromptVersion = "v1" | "v2" | "v3" | "v4" | "v5" | "v6";
 
 const promptVersions: Record<ResumePromptVersion, string> = {
   v1: promptV1,
@@ -50,9 +59,10 @@ const promptVersions: Record<ResumePromptVersion, string> = {
   v3: promptV3,
   v4: promptV4,
   v5: promptV5,
+  v6: promptV6,
 };
 
-export const activeResumePromptVersion: ResumePromptVersion = "v5";
+export const activeResumePromptVersion: ResumePromptVersion = "v6";
 
 export const defaultResumeInstructions =
   promptVersions[activeResumePromptVersion];
