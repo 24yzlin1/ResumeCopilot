@@ -7,7 +7,11 @@ class ConversationStore {
   loading = $state(false);
   // Handed from the new-chat composer to the Chat instance mounted after the
   // route change; cleared as soon as the stream starts.
-  pendingSend: { chatId: string; message: string } | null = null;
+  pendingSend: {
+    chatId: string;
+    message: string;
+    fileIds: string[];
+  } | null = null;
 
   async load(): Promise<void> {
     if (this.loading || this.loaded) {

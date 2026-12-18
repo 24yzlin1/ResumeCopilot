@@ -44,6 +44,7 @@ Owner：E (按钮与状态)、D (Composer 语音模式绑定)、C (当前题目�
 | `src/routes.ts`、`src/App.svelte`、`src/layout/**`                                                          | A     | 其他人不改                        |
 | `src/common/components/page/**`、`panel/**`                                                                 | A     | 只引用                            |
 | `src/common/components/Composer.svelte`                                                                     | D     | E 复用，不另写                    |
+| `src/common/components/FileCard.svelte`                                                                     | D     | 统一文件卡片，其他人只引用        |
 | `src/common/api/endpoints.ts`、`rest-client.ts`                                                             | A     | 新路径找 A                        |
 | `shared/profile.ts`、`shared/config.ts`、`shared/alias-generator.ts`、`shared/response.ts`、`shared/sse.ts` | A     | 合同文件                          |
 | `shared/chat.ts`、`shared/memory.ts`                                                                        | B     | D 只消费                          |
@@ -65,6 +66,7 @@ Owner：E (按钮与状态)、D (Composer 语音模式绑定)、C (当前题目�
 - [x] 档案页 Page.Header「编辑」+ Sheet（用户名 / 目标岗位 / 简历版本）
 - [x] 上传文件：multipart、脱敏元数据、`data/uploads/`
 - [ ] 文件列表：`ProfileFileList.svelte`，展示「我发给 AI」和「AI 发给我」（组件未建；`GET /api/profile/files` 已可用）
+- [x] 文件下载接口 `GET /api/profile/files/:fileId/download`（聊天文件卡片使用）
 - [x] AI 生成文件注册接口，B 调用
 - [x] 注册 B 的 memory/chat-stream 路由与 agent
 - [x] 注册 C 的 interview workflow
@@ -81,12 +83,14 @@ Owner：E (按钮与状态)、D (Composer 语音模式绑定)、C (当前题目�
 - [x] `POST /api/chats/:chatId/stream`：`text-delta` / `tool-call` / `tool-result` / `memory-write` / `done` / `error`
 - [x] 客户端 `streamChatReply` 完整实现
 - [x] 记忆存储 + `GET /api/memories`
-- [x] 记忆列表组件 `ProfileMemoryList.svelte`
-- [ ] 将 `ProfileMemoryList` 挂载到档案页 `Profile.svelte`（当前未被引用）
+- [x] 记忆列表组件 `ProfileMemoryList.svelte`（加载状态为卡片形状骨架屏）
+- [x] 将 `ProfileMemoryList` 挂载到档案页 `Profile.svelte` 的记忆 Tab
 - [x] `save_memory` 与记忆页读写同一份存储
-- [x] Agent 生成文件时注册到 A 的 asset store（`update_resume` 与 chat `/adopt`）
-- [x] Prompt v1/v2/v3
-- [x] 附加：`GET /api/chats/:chatId/trace`、`GET /api/chats/:chatId/stats`、`POST /api/chats/:chatId/adopt` 及客户端 helpers
+- [x] Agent 生成文件时注册到 A 的 asset store（`update_resume`），并通过消息 `files` 字段直接发送给用户
+- [x] 对话附件：`fileIds` 透传、用户消息文件落库与文件卡片展示、附件文本注入本轮 instructions（含旧客户端/竞态兜底）
+- [x] 移除 `POST /api/chats/:chatId/adopt` 与客户端 `adoptChatReply`
+- [x] Prompt v1/v2/v3/v4（v4 支持附件直接回答与 AI 发送文件）
+- [x] 附加：`GET /api/chats/:chatId/trace`（含用户输入 / AI 输出 / token）、`GET /api/chats/:chatId/stats` 及客户端 helpers
 
 **负责文件**
 `server/mastra/agents/**`、`tools/**`、`prompts/**`、`server/routes/chats.ts`、`chat-stream.ts`、`server/sse.ts`、`server/memory-store.ts`、`server/routes/memories.ts`、`shared/chat.ts`、`shared/memory.ts`、`src/common/api/chat-stream.ts`、`chats.ts`、`types.ts`、`memories.ts`、`src/common/stores/profileMemory.svelte.ts`、`src/pages/profile/ProfileMemoryList.svelte`
@@ -110,15 +114,17 @@ Owner：E (按钮与状态)、D (Composer 语音模式绑定)、C (当前题目�
 - [x] 共享 Composer 迁移到 `src/common/components/Composer.svelte`
 - [x] 聊天流式回复接入 `streamChatReply`
 - [x] 停止、重试
-- [ ] 采纳为简历修改（`PendingReply.svelte` 按钮仍 `disabled`；后端 `/adopt` 与 `adoptChatReply` 已就绪）
-- [x] 上传四态：上传中 / 解析中 / 已解析 / 失败
-- [ ] Trace 页真实工具调用（`TraceTab.svelte` 仍为占位；`TraceList` + `getChatTrace` 已实现）
-- [ ] Stats 页真实统计（`StatsTab.svelte` 仍为空；`getChatStats` 已实现）
+- [x] 移除「采纳为简历修改」按钮与 `/adopt`，改为 AI 直接发送文件卡片
+- [x] 上传四态（上传中 / 解析中 / 已解析 / 失败）；上传与解析中统一用文件图标旋转，文件名始终显示
+- [x] 统一文件卡片 `FileCard.svelte`：muted 样式、按文件类型切换图标、下载 / 移除操作
+- [x] 对话附件展示：用户发送的文件随消息持久化并显示为文件卡片
+- [x] Trace 页真实轮次：用户输入 / AI 输出 / 工具调用折叠展开，token 与耗时 mono 字体，加载状态为骨架屏
+- [x] Stats 页真实统计与加载骨架屏
 - [x] Composer 增加 `voiceMode` 绑定，供面试页语音模式使用
 - [x] 错误码中文映射
 
 **负责文件**
-`src/pages/chat/**`、`src/common/components/Composer.svelte`、`src/common/stores/conversations.svelte.ts`、`src/common/errors.ts`、`src/common/api/chats.ts`
+`src/pages/chat/**`、`src/common/components/Composer.svelte`、`src/common/components/FileCard.svelte`、`src/common/stores/conversations.svelte.ts`、`src/common/errors.ts`、`src/common/api/chats.ts`
 
 ## 8. E — 面试主区前端 + 媒体
 
@@ -185,8 +191,8 @@ F 可按实际情况写自动化测试用例；F1/F2/F3 分别负责测试、报
 - [ ] P0：E 过程页 + 播放题目 + 语音模式 + 结束
 - [x] P1：A 上传（multipart / 脱敏 / 落库）
 - [ ] P1：A 文件列表 ProfileFileList.svelte（组件未建）
-- [ ] P1：B 记忆写入 / 展示（写入、API、组件已备，待挂载到 `Profile.svelte`）
-- [ ] P1：D 上传四态、Trace、Stats（上传四态已完成，Trace / Stats 仍占位）
+- [x] P1：B 记忆写入 / 展示（已挂载到 `Profile.svelte`，加载状态骨架屏）
+- [x] P1：D 上传四态、Trace、Stats、文件卡片与 AI 直接发送文件
 - [ ] P1：E 复盘雷达图与题号列表
 - [ ] P2：F 报告、视频、PPT、打包
 

@@ -22,6 +22,14 @@ export interface PendingReplyState {
   memoryLabels?: string[];
 }
 
+// A generated file the assistant sent back in a chat message.
+export interface ChatFileAttachment {
+  id: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
 export type ChatStreamEvent =
   | { event: "text-delta"; data: { text: string } }
   | { event: "tool-call"; data: { id: string; name: string; input: unknown } }
@@ -39,7 +47,10 @@ export type ChatStreamEvent =
       event: "memory-write";
       data: { count: number; labels: string[] };
     }
-  | { event: "done"; data: { content: string } }
+  | {
+      event: "done";
+      data: { content: string; files?: ChatFileAttachment[] };
+    }
   | { event: "error"; data: { code: number; message: string } };
 
 // Payloads are frozen: POST /api/chats/:chatId/stream emits exactly these six
@@ -87,10 +98,16 @@ export interface ChatTraceLine {
   createdAt: string;
 }
 
-// GET /api/chats/:chatId/trace returns one entry per traced round, oldest first.
+// GET /api/chats/:chatId/trace returns one entry per round, oldest first.
+// Messages are reconstructed from the message lines, so rounds without tool
+// calls are included too.
 export interface ChatTraceRound {
   roundId: string;
   createdAt: string;
+  userContent: string;
+  assistantContent: string;
+  inputTokens: number;
+  outputTokens: number;
   toolCalls: ToolCallRecord[];
 }
 

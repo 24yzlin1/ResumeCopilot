@@ -1,5 +1,4 @@
 import type { ChatStats, ChatTraceRound } from "$shared/chat";
-import type { ProfileFileRecord } from "$shared/profile";
 
 import { endpoints } from "./endpoints";
 import { request } from "./rest-client";
@@ -13,10 +12,13 @@ export async function getChat(chatId: string): Promise<Chat> {
   return request<Chat>(endpoints.chat(chatId));
 }
 
-export async function createChat(message: string): Promise<Chat> {
+export async function createChat(
+  message: string,
+  fileIds: string[] = [],
+): Promise<Chat> {
   return request<Chat>(endpoints.chats(), {
     method: "POST",
-    body: { message },
+    body: { message, fileIds },
   });
 }
 
@@ -38,16 +40,4 @@ export async function getChatTrace(chatId: string): Promise<ChatTraceRound[]> {
 
 export async function getChatStats(chatId: string): Promise<ChatStats> {
   return request<ChatStats>(`${endpoints.chat(chatId)}/stats`);
-}
-
-// Saves an assistant reply as a markdown file in the profile file list.
-export async function adoptChatReply(
-  chatId: string,
-  content: string,
-  title?: string,
-): Promise<ProfileFileRecord> {
-  return request<ProfileFileRecord>(`${endpoints.chat(chatId)}/adopt`, {
-    method: "POST",
-    body: { content, title },
-  });
 }

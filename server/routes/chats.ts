@@ -2,16 +2,26 @@ import type { Express } from "express";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 
-import type { ChatTraceLine, ChatUsageLine } from "../../shared/chat.js";
+import type {
+  ChatFileAttachment,
+  ChatTraceLine,
+  ChatTraceRound,
+  ChatUsageLine,
+  ToolCallRecord,
+} from "../../shared/chat.js";
+import type { ProfileFileRecord } from "../../shared/profile.js";
 import { ResponseCode } from "../../shared/response.js";
 import { readJsonFile, writeJsonFile } from "../json-store.js";
 import { appendJsonlFile, readJsonlFile } from "../jsonl-store.js";
+import { readProfileFiles } from "../profile-file-store.js";
+import { ensureCurrentProfile } from "../profile-store.js";
 import { sendFailure, sendSuccess } from "../response.js";
 import { resolveDataDir } from "../resolve-data-dir.js";
 
 const apiPrefix = "/api";
 const chatsFileName = "chats.json";
 const chatTitleMaxLength = 40;
+const maxAttachedFiles = 5;
 
 export type ChatRole = "user" | "assistant";
 
@@ -22,6 +32,7 @@ export type ChatMessage = {
   role: ChatRole;
   content: string;
   createdAt: string;
+  files?: ChatFileAttachment[];
 };
 
 // A conversation JSONL holds message lines plus one usage line and, when the
@@ -38,12 +49,17 @@ type ChatDetail = ChatRecord & {
   messages: ChatMessage[];
 };
 
-function createChatMessage(role: ChatRole, content: string): ChatMessage {
+function createChatMessage(
+  role: ChatRole,
+  content: string,
+  files?: ChatFileAttachment[],
+): ChatMessage {
   return {
     id: randomUUID(),
     role,
     content,
     createdAt: new Date().toISOString(),
+    ...(files !== undefined && files.length > 0 ? { files } : {}),
   };
 }
 
@@ -91,15 +107,52 @@ export async function readChatUsageLines(
   );
 }
 
-// Tool-call history for the trace tab.
-export async function readChatTraceLines(
+// One trace-tab entry per round. A round's lines are written in order (user
+// message, assistant reply, optional trace line, then the usage line that
+// closes it), so walking the file in order rebuilds rounds that never called
+// a tool as well.
+export async function readChatTraceRounds(
   chatId: string,
-): Promise<ChatTraceLine[]> {
+): Promise<ChatTraceRound[]> {
   const lines = await readJsonlFile<ChatJsonlLine>(messagesPath(chatId));
+  const rounds: ChatTraceRound[] = [];
+  let userContent = "";
+  let assistantContent = "";
+  let toolCalls: ToolCallRecord[] = [];
 
-  return lines.filter(
-    (line): line is ChatTraceLine => "type" in line && line.type === "trace",
-  );
+  for (const line of lines) {
+    if (isChatMessage(line)) {
+      if (line.role === "user") {
+        userContent = line.content;
+      } else {
+        assistantContent =
+          assistantContent.length > 0
+            ? `${assistantContent}\n\n${line.content}`
+            : line.content;
+      }
+      continue;
+    }
+
+    if (line.type === "trace") {
+      toolCalls = line.toolCalls;
+      continue;
+    }
+
+    rounds.push({
+      roundId: line.roundId,
+      createdAt: line.createdAt,
+      userContent,
+      assistantContent,
+      inputTokens: line.inputTokens,
+      outputTokens: line.outputTokens,
+      toolCalls,
+    });
+    userContent = "";
+    assistantContent = "";
+    toolCalls = [];
+  }
+
+  return rounds;
 }
 
 export async function findChatRecord(
@@ -116,8 +169,9 @@ export async function appendChatMessage(
   chatId: string,
   role: ChatRole,
   content: string,
+  files?: ChatFileAttachment[],
 ): Promise<ChatMessage> {
-  const chatMessage = createChatMessage(role, content);
+  const chatMessage = createChatMessage(role, content, files);
 
   await appendJsonlFile(messagesPath(chatId), chatMessage);
   return chatMessage;
@@ -144,6 +198,61 @@ export function readMessageText(body: unknown): string {
   }
 
   return "";
+}
+
+// File ids attached to a message body, in request order, bounded and deduped.
+export function readFileIds(body: unknown): string[] {
+  if (typeof body !== "object" || body === null || !("fileIds" in body)) {
+    return [];
+  }
+
+  const value = (body as Record<string, unknown>).fileIds;
+
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const ids = value
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+
+  return [...new Set(ids)].slice(0, maxAttachedFiles);
+}
+
+export function toChatFileAttachment(
+  file: ProfileFileRecord,
+): ChatFileAttachment {
+  return {
+    id: file.id,
+    name: file.name,
+    mimeType: file.mimeType,
+    sizeBytes: file.sizeBytes,
+  };
+}
+
+// Resolves uploaded (user direction) file ids into chat attachment metadata so
+// the message can render file cards and survive a reload.
+export async function resolveUserFileAttachments(
+  fileIds: string[],
+): Promise<ChatFileAttachment[]> {
+  if (fileIds.length === 0) {
+    return [];
+  }
+
+  const profile = await ensureCurrentProfile();
+  const files = await readProfileFiles(profile.id);
+  const filesById = new Map(
+    files
+      .filter((file) => file.direction === "user")
+      .map((file) => [file.id, file]),
+  );
+
+  return fileIds.flatMap((fileId) => {
+    const file = filesById.get(fileId);
+
+    return file === undefined ? [] : [toChatFileAttachment(file)];
+  });
 }
 
 // The agent loop lives in chat-stream.ts. The legacy echo route below stays only
@@ -188,7 +297,10 @@ export function registerChatRoutes(app: Express): void {
       title: message.slice(0, chatTitleMaxLength),
       createdAt: new Date().toISOString(),
     };
-    const chatMessage = createChatMessage("user", message);
+    const userFiles = await resolveUserFileAttachments(
+      readFileIds(request.body),
+    );
+    const chatMessage = createChatMessage("user", message, userFiles);
 
     await appendJsonlFile(messagesPath(chat.id), chatMessage);
     await writeChats([chat, ...chats]);
@@ -215,7 +327,10 @@ export function registerChatRoutes(app: Express): void {
       return;
     }
 
-    const chatMessage = createChatMessage("user", message);
+    const userFiles = await resolveUserFileAttachments(
+      readFileIds(request.body),
+    );
+    const chatMessage = createChatMessage("user", message, userFiles);
 
     await appendJsonlFile(messagesPath(chat.id), chatMessage);
     sendSuccess(response, chatMessage);

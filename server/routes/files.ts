@@ -1,6 +1,8 @@
 import type { Express } from "express";
+import { readFile } from "node:fs/promises";
 
 import { ResponseCode } from "../../shared/response.js";
+import { resolveDataRelativePath } from "../mastra/tools/resume-source.js";
 import {
   readProfileFiles,
   registerGeneratedFile,
@@ -88,6 +90,44 @@ export function registerFileRoutes(app: Express): void {
 
     sendSuccess(response, await readProfileFiles(profile.id));
   });
+
+  // Raw download for files shown as cards in chat or the profile file list.
+  app.get(
+    `${apiPrefix}/profile/files/:fileId/download`,
+    async (request, response) => {
+      const profile = await ensureCurrentProfile();
+      const fileId = request.params.fileId;
+      const files = await readProfileFiles(profile.id);
+      const file =
+        typeof fileId === "string"
+          ? files.find((item) => item.id === fileId)
+          : undefined;
+
+      if (file === undefined) {
+        sendFailure(response, ResponseCode.NOT_FOUND, "file not found");
+        return;
+      }
+
+      try {
+        const content = await readFile(
+          resolveDataRelativePath(file.relativePath),
+        );
+        const asciiName = file.name
+          .replace(/[^\x20-\x7e]/g, "_")
+          .replace(/["\\]/g, "_");
+
+        response.setHeader("Content-Type", file.mimeType);
+        response.setHeader(
+          "Content-Disposition",
+          `attachment; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+        );
+        response.status(200).send(content);
+      } catch (error) {
+        console.error("Failed to read generated file", error);
+        sendFailure(response, ResponseCode.INTERNAL_ERROR, "download failed");
+      }
+    },
+  );
 
   app.post(`${apiPrefix}/profile/files`, async (request, response) => {
     const fields = readGeneratedFileFields(request.body);

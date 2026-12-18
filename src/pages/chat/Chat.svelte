@@ -1,22 +1,28 @@
 ﻿<script lang="ts">
   import { tick } from "svelte";
-  import { RiCheckLine, RiRobot2Line } from "remixicon-svelte";
+  import { RiRobot2Line } from "remixicon-svelte";
   import { push, router } from "svelte-spa-router";
   import { toast } from "svelte-sonner";
 
-  import type { ChatStreamEvent, PendingReplyState } from "$shared/chat";
-  import { adoptChatReply, createChat, getChat } from "@/common/api/chats";
+  import type {
+    ChatFileAttachment,
+    ChatStreamEvent,
+    PendingReplyState,
+  } from "$shared/chat";
+  import type { ProfileFileRecord } from "$shared/profile";
+  import { createChat, getChat } from "@/common/api/chats";
   import { streamChatReply } from "@/common/api/chat-stream";
+  import { profileFileDownloadUrl } from "@/common/api/profiles";
   import type { ChatMessage } from "@/common/api/types";
   import { conversations } from "@/common/stores/conversations.svelte";
   import { profileStore } from "@/common/stores/profile.svelte";
   import { resolveErrorMessage, resolveRequestError } from "@/common/errors";
   import * as Avatar from "$lib/components/ui/avatar";
   import * as Bubble from "$lib/components/ui/bubble";
-  import { Button } from "$lib/components/ui/button";
   import * as Message from "$lib/components/ui/message";
   import * as Tabs from "$lib/components/ui/tabs";
 
+  import FileCard from "@/common/components/FileCard.svelte";
   import * as Page from "@/common/components/page";
   import Composer from "@/common/components/Composer.svelte";
   import Markdown from "@/common/components/Markdown.svelte";
@@ -42,7 +48,6 @@
   let abortController: AbortController | undefined;
   let loadedChatId: string | undefined;
   let scrollQueued = false;
-  let adoptingId = $state<string | null>(null);
 
   function resolveGreeting(): string {
     const hour = new Date().getHours();
@@ -85,7 +90,7 @@
         const pending = conversations.pendingSend;
         if (pending !== null && pending.chatId === currentChatId) {
           conversations.pendingSend = null;
-          void runStream(currentChatId, pending.message);
+          void runStream(currentChatId, pending.message, pending.fileIds);
         }
       })
       .catch(() => {
@@ -163,13 +168,29 @@
     void push(`/chat/${chatId}`);
   }
 
-  function localMessage(role: ChatMessage["role"], content: string): ChatMessage {
+  function localMessage(
+    role: ChatMessage["role"],
+    content: string,
+    files?: ChatFileAttachment[],
+  ): ChatMessage {
     return {
       id: crypto.randomUUID(),
       role,
       content,
       createdAt: new Date().toISOString(),
+      ...(files !== undefined && files.length > 0 ? { files } : {}),
     };
+  }
+
+  function toLocalAttachments(
+    files: ProfileFileRecord[],
+  ): ChatFileAttachment[] {
+    return files.map((file) => ({
+      id: file.id,
+      name: file.name,
+      mimeType: file.mimeType,
+      sizeBytes: file.sizeBytes,
+    }));
   }
 
   function finalizePendingReply(): void {
@@ -232,7 +253,10 @@
         reply.memoryLabels = event.data.labels;
         break;
       case "done":
-        messages = [...messages, localMessage("assistant", event.data.content)];
+        messages = [
+          ...messages,
+          localMessage("assistant", event.data.content, event.data.files),
+        ];
         pendingReply = null;
         break;
       case "error": {
@@ -247,7 +271,12 @@
     }
   }
 
-  async function runStream(targetChatId: string, message: string): Promise<void> {
+  async function runStream(
+    targetChatId: string,
+    message: string,
+    fileIds: string[] = [],
+    localFiles: ChatFileAttachment[] = [],
+  ): Promise<void> {
     abortController?.abort();
     const controller = new AbortController();
     abortController = controller;
@@ -260,7 +289,7 @@
     if (last?.role === "user" && last.content === message) {
       userMessageId = last.id;
     } else {
-      const userMessage = localMessage("user", message);
+      const userMessage = localMessage("user", message, localFiles);
       userMessageId = userMessage.id;
       messages = [...messages, userMessage];
     }
@@ -278,6 +307,7 @@
       await streamChatReply({
         chatId: targetChatId,
         message,
+        fileIds,
         signal: controller.signal,
         onEvent: applyEvent,
       });
@@ -297,53 +327,37 @@
     }
   }
 
-  async function handleSend(message: string): Promise<void> {
+  async function handleSend(
+    message: string,
+    files: ProfileFileRecord[] = [],
+  ): Promise<void> {
     if (message.length === 0) {
       return;
     }
 
+    const fileIds = files.map((file) => file.id);
+    const localFiles = toLocalAttachments(files);
     let targetChatId = chatId;
 
     if (targetChatId === undefined) {
-      const chat = await createChat(message).catch(() => undefined);
+      const chat = await createChat(message, fileIds).catch(() => undefined);
       if (chat === undefined) {
         return;
       }
       conversations.upsert(chat);
       messages = chat.messages;
-      conversations.pendingSend = { chatId: chat.id, message };
+      conversations.pendingSend = { chatId: chat.id, message, fileIds };
       await push(`/chat/${chat.id}`);
       return;
     }
 
-    await runStream(targetChatId, message);
+    await runStream(targetChatId, message, fileIds, localFiles);
   }
 
   function stopStream(): void {
     abortController?.abort();
     abortController = undefined;
     finalizePendingReply();
-  }
-
-  async function handleAdopt(message: ChatMessage): Promise<void> {
-    if (
-      chatId === undefined ||
-      message.role !== "assistant" ||
-      adoptingId !== null
-    ) {
-      return;
-    }
-
-    adoptingId = message.id;
-
-    try {
-      await adoptChatReply(chatId, message.content);
-      toast.success("已采纳为简历修改");
-    } catch (error) {
-      toast.error(resolveRequestError(error));
-    } finally {
-      adoptingId = null;
-    }
   }
 </script>
 
@@ -400,30 +414,33 @@
                 {/if}
               </Message.Avatar>
               <Message.Content>
-                <Bubble.Root
-                  variant={entry.role === "user" ? "default" : "muted"}
-                >
-                  {#if entry.role === "assistant"}
-                    <Bubble.Content>
-                      <Markdown markdown={entry.content} />
-                    </Bubble.Content>
-                  {:else}
-                    <Bubble.Content class={["whitespace-pre-wrap"]}>
-                      {entry.content}
-                    </Bubble.Content>
-                  {/if}
-                </Bubble.Root>
-                {#if entry.role === "assistant" && entry.content.trim().length > 0}
-                  <div class={["flex", "justify-start"]}>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={adoptingId !== null}
-                      onclick={() => handleAdopt(entry)}
-                    >
-                      <RiCheckLine />
-                      {adoptingId === entry.id ? "采纳中…" : "采纳为简历修改"}
-                    </Button>
+                {#if entry.role === "user" || entry.content.trim().length > 0}
+                  <Bubble.Root
+                    variant={entry.role === "user" ? "default" : "muted"}
+                  >
+                    {#if entry.role === "assistant"}
+                      <Bubble.Content>
+                        <Markdown markdown={entry.content} />
+                      </Bubble.Content>
+                    {:else}
+                      <Bubble.Content class={["whitespace-pre-wrap"]}>
+                        {entry.content}
+                      </Bubble.Content>
+                    {/if}
+                  </Bubble.Root>
+                {/if}
+                {#if entry.files !== undefined && entry.files.length > 0}
+                  <div
+                    data-slot="chat-files"
+                    class={["flex", "flex-wrap", "gap-2"]}
+                  >
+                    {#each entry.files as file (file.id)}
+                      <FileCard
+                        name={file.name}
+                        sizeBytes={file.sizeBytes}
+                        href={profileFileDownloadUrl(file.id)}
+                      />
+                    {/each}
                   </div>
                 {/if}
               </Message.Content>

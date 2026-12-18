@@ -1,16 +1,13 @@
 <script lang="ts">
-  import {
-    RiAddLine, RiCheckLine, RiCloseLine, RiFileLine, RiSendPlane2Line,
-    RiStopCircleLine,
-  } from "remixicon-svelte";
+  import { RiAddLine, RiSendPlane2Line, RiStopLine } from "remixicon-svelte";
   import { toast } from "svelte-sonner";
 
   import type { ProfileFileRecord } from "$shared/profile";
 
-  import * as Attachment from "$lib/components/ui/attachment";
   import { Button } from "$lib/components/ui/button";
   import { Textarea } from "$lib/components/ui/textarea";
 
+  import FileCard from "@/common/components/FileCard.svelte";
   import { uploadProfileFile } from "@/common/api/profiles";
   import { resolveRequestError } from "@/common/errors";
 
@@ -30,7 +27,7 @@
     streaming = false,
     onStop,
   }: {
-    onSend: (message: string) => void;
+    onSend: (message: string, files: ProfileFileRecord[]) => void;
     voiceMode?: boolean;
     sttText?: string;
     streaming?: boolean;
@@ -44,7 +41,8 @@
   // Plain variable, not $state, so the effect does not depend on it.
   let appliedSttText = "";
 
-  const canSend = $derived(message.trim().length > 0);
+  const uploading = $derived(entries.some((entry) => entry.phase !== "parsed"));
+  const canSend = $derived(message.trim().length > 0 && !uploading);
 
   // Apply each new STT value once. E decides whether sttText is a delta or a
   // full transcript; this guard only skips repeated identical values.
@@ -106,7 +104,13 @@
       return;
     }
 
-    onSend(message.trim());
+    const files = entries.flatMap((entry) =>
+      entry.phase === "parsed" && entry.record !== undefined
+        ? [entry.record]
+        : [],
+    );
+
+    onSend(message.trim(), files);
     message = "";
     entries = [];
   }
@@ -121,40 +125,26 @@
 
 <section
   class={[
-    "bg-background/80", "backdrop-blur-xs", "sticky",
-    "bottom-0", "z-9", "py-3",
+    "bg-background/80",
+    "backdrop-blur-xs",
+    "sticky",
+    "bottom-0",
+    "z-9",
+    "py-3",
   ]}
 >
   <div class={["mx-auto", "flex", "w-full", "max-w-2xl", "flex-col", "gap-2"]}>
     {#if entries.length > 0}
-      <Attachment.Group class={["px-6"]}>
+      <div class={["flex", "flex-wrap", "gap-2", "px-6"]}>
         {#each entries as entry (entry.key)}
-          <Attachment.Root class={["max-w-52"]}>
-            <Attachment.Media>
-              {#if entry.phase === "parsed"}
-                <RiCheckLine class="size-5" />
-              {:else}
-                <!-- TODO: upload loading state -->
-                <RiFileLine class="size-5" />
-              {/if}
-            </Attachment.Media>
-            <Attachment.Content>
-              <Attachment.Title>{entry.file.name}</Attachment.Title>
-              {#if entry.phase === "parsed"}
-                <Attachment.Description>已解析</Attachment.Description>
-              {/if}
-            </Attachment.Content>
-            <Attachment.Actions>
-              <Attachment.Action
-                aria-label="移除附件"
-                onclick={() => removeFile(entry.key)}
-              >
-                <RiCloseLine />
-              </Attachment.Action>
-            </Attachment.Actions>
-          </Attachment.Root>
+          <FileCard
+            name={entry.file.name}
+            sizeBytes={entry.file.size}
+            state={entry.phase === "parsed" ? "ready" : "loading"}
+            onRemove={() => removeFile(entry.key)}
+          />
         {/each}
-      </Attachment.Group>
+      </div>
     {/if}
 
     <div class={["flex", "items-center", "gap-2", "px-6"]}>
@@ -188,7 +178,7 @@
           title="停止输出"
           onclick={() => onStop?.()}
         >
-          <RiStopCircleLine />
+          <RiStopLine />
         </Button>
       {:else}
         <Button

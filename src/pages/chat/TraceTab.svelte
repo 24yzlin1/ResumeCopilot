@@ -2,17 +2,19 @@
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
   import type { ChatTraceRound } from "$shared/chat";
-  import { RiTimeLine } from "remixicon-svelte";
+  import { RiTimeLine, RiToolsLine } from "remixicon-svelte";
 
   import { getChatTrace } from "@/common/api/chats";
   import { resolveRequestError } from "@/common/errors";
-  import * as Empty from "$lib/components/ui/empty";
-  import { Spinner } from "$lib/components/ui/spinner";
+  import * as Avatar from "$lib/components/ui/avatar";
+  import * as Item from "$lib/components/ui/item";
+  import { Skeleton } from "$lib/components/ui/skeleton";
 
   import TraceList from "./TraceList.svelte";
 
   const { chatId }: { chatId: string } = $props();
 
+  const skeletonRounds = [0, 1, 2];
   let rounds = $state<ChatTraceRound[]>([]);
   let loading = $state(true);
 
@@ -60,35 +62,59 @@
 
 <div class={["flex", "flex-col", "gap-4"]}>
   {#if loading}
-    <div class={["flex", "items-center", "justify-center", "py-12"]}>
-      <Spinner class={["size-5", "text-muted-foreground"]} />
-    </div>
-  {:else if rounds.length > 0}
-    {#each rounds as round, index (round.roundId)}
-      <section class={["flex", "flex-col", "gap-2"]}>
-        <div
-          class={[
-            "flex",
-            "items-center",
-            "gap-2",
-            "text-muted-foreground",
-            "text-xs",
-          ]}
-        >
-          <span>第 {index + 1} 轮</span>
-          {#if formatTime(round.createdAt) !== ""}
-            <span>· {formatTime(round.createdAt)}</span>
-          {/if}
-        </div>
-        <TraceList toolCalls={round.toolCalls} />
-      </section>
+    {#each skeletonRounds as item (item)}
+      <Item.Root>
+        <Item.Media class={["size-8"]}>
+          <Skeleton class={["size-8", "rounded-4xl"]} />
+        </Item.Media>
+        <Item.Content class={["min-w-0"]}>
+          <Item.Title>
+            <Skeleton class={["h-4", "w-56"]} />
+          </Item.Title>
+          <Item.Description>
+            <Skeleton class={["h-3", "w-36"]} />
+            <div class={["flex", "flex-col", "gap-3", "pt-2"]}>
+              <Skeleton class={["h-4", "w-44"]} />
+              <Skeleton class={["h-4", "w-32"]} />
+              <Skeleton class={["h-4", "w-48"]} />
+            </div>
+          </Item.Description>
+        </Item.Content>
+      </Item.Root>
     {/each}
-  {:else}
-    <Empty.Root class={["border-none"]}>
-      <Empty.Media variant="icon">
-        <RiTimeLine />
-      </Empty.Media>
-      <Empty.Title>暂无执行轨迹</Empty.Title>
-    </Empty.Root>
+  {:else if rounds}
+    {#each rounds as round, index (round.roundId)}
+      <Item.Root>
+        <Item.Media class={["size-8"]}>
+          <Avatar.Root class={["rounded-lg"]}>
+            <Avatar.Fallback>{index + 1}</Avatar.Fallback>
+          </Avatar.Root>
+        </Item.Media>
+        <Item.Content class={["min-w-0"]}>
+          <Item.Title class={["font-mono"]}>{round.roundId}</Item.Title>
+          <Item.Description class={["flex", "flex-wrap", "gap-4", "font-mono"]}>
+            {#if formatTime(round.createdAt) !== ""}
+              <span class={["flex", "items-center", "gap-2"]}>
+                <RiTimeLine class="size-4" />
+                {formatTime(round.createdAt)}
+              </span>
+            {/if}
+            <span class={["flex", "items-center", "gap-2"]}>
+              <RiToolsLine class="size-4" />
+              {round.toolCalls.length}
+            </span>
+          </Item.Description>
+          <div class={["pt-2"]}>
+            <TraceList
+              toolCalls={round.toolCalls}
+              userContent={round.userContent}
+              assistantContent={round.assistantContent}
+              inputTokens={round.inputTokens}
+              outputTokens={round.outputTokens}
+            />
+          </div>
+        </Item.Content>
+      </Item.Root>
+    {/each}
   {/if}
 </div>

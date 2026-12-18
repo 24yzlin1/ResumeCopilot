@@ -7,6 +7,7 @@ import { API_BASE_URL, ApiError } from "./rest-client";
 export interface StreamChatReplyOptions {
   chatId: string;
   message: string;
+  fileIds?: string[];
   signal?: AbortSignal;
   onEvent: (event: ChatStreamEvent) => void;
 }
@@ -66,7 +67,10 @@ export async function streamChatReply(
           Accept: "text/event-stream",
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ message: options.message }),
+        body: JSON.stringify({
+          message: options.message,
+          fileIds: options.fileIds ?? [],
+        }),
         signal: options.signal,
       },
     );

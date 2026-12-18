@@ -1,7 +1,7 @@
 import type { ProfileFileRecord, ProfileRecord } from "$shared/profile";
 
 import { endpoints } from "./endpoints";
-import { request, requestMultipart } from "./rest-client";
+import { API_BASE_URL, request, requestMultipart } from "./rest-client";
 
 export interface ProfileInput {
   name: string;
@@ -20,6 +20,10 @@ export async function updateCurrentProfile(
     method: "PUT",
     body: input,
   });
+}
+
+export function profileFileDownloadUrl(fileId: string): string {
+  return `${API_BASE_URL}${endpoints.profileFileDownload(fileId)}`;
 }
 
 export async function uploadProfileFile(

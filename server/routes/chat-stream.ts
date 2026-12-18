@@ -3,18 +3,23 @@ import type { Express, Request, Response } from "express";
 import { randomUUID } from "node:crypto";
 
 import type {
+  ChatFileAttachment,
   ChatStats,
   ChatStopCause,
-  ChatTraceRound,
   ChatUsageLine,
   ToolCallRecord,
 } from "../../shared/chat.js";
+import type { ProfileFileRecord } from "../../shared/profile.js";
 import { ResponseCode } from "../../shared/response.js";
 import { readRuntimeConfig } from "../config-store.js";
-import { buildResumeInstructions } from "../mastra/prompts/resume-prompt.js";
+import {
+  buildResumeInstructions,
+  type ResumePromptAttachment,
+} from "../mastra/prompts/resume-prompt.js";
 import { resumeAgent } from "../mastra/agents/resume-agent.js";
+import { readResumeSource } from "../mastra/tools/resume-source.js";
 import { readMemories } from "../memory-store.js";
-import { registerGeneratedFile } from "../profile-file-store.js";
+import { readProfileFiles } from "../profile-file-store.js";
 import { ensureCurrentProfile } from "../profile-store.js";
 import { sendFailure, sendSuccess } from "../response.js";
 import { createSseStream } from "../sse.js";
@@ -24,9 +29,11 @@ import {
   appendChatUsage,
   findChatRecord,
   readChatMessages,
-  readChatTraceLines,
+  readChatTraceRounds,
   readChatUsageLines,
+  readFileIds,
   readMessageText,
+  toChatFileAttachment,
   type ChatMessage,
 } from "./chats.js";
 
@@ -34,20 +41,23 @@ const apiPrefix = "/api";
 // Longer history costs tokens on every turn; the last few rounds are enough for
 // the demo conversations.
 const historyLimit = 20;
-// Adopted replies become markdown files; keep a generous but bounded limit.
-const maxAdoptLength = 20_000;
-const defaultAdoptTitle = "简历修改建议";
+const maxAttachmentCount = 5;
+const maxAttachmentCharacters = 8000;
+const recentUploadWindowMilliseconds = 5 * 60 * 1000;
 
 // Messages already live in the JSONL with ids and timestamps; reuse them so the
 // model sees the same conversation the user does.
 function toAgentMessages(messages: ChatMessage[]): MastraMessageV1[] {
-  return messages.slice(-historyLimit).map((message) => ({
-    id: message.id,
-    role: message.role,
-    content: message.content,
-    createdAt: new Date(message.createdAt),
-    type: "text",
-  }));
+  return messages
+    .filter((message) => message.content.trim().length > 0)
+    .slice(-historyLimit)
+    .map((message) => ({
+      id: message.id,
+      role: message.role,
+      content: message.content,
+      createdAt: new Date(message.createdAt),
+      type: "text",
+    }));
 }
 
 // Mastra adds bookkeeping fields to tool arguments; the trace UI should only
@@ -96,16 +106,99 @@ function normalizeStopCause(value: unknown): ChatStopCause {
   return "unknown";
 }
 
-function readTextField(body: unknown, field: string): string {
-  if (typeof body === "object" && body !== null && field in body) {
-    const value = (body as Record<string, unknown>)[field];
+// Picks the user uploads that belong to this round. Prefer explicit ids from the
+// client; when they are missing (stale tab, upload racing the send), fall back
+// to files uploaded after the previous assistant reply.
+function hasFileIdsField(body: unknown): boolean {
+  return (
+    typeof body === "object" &&
+    body !== null &&
+    Array.isArray((body as Record<string, unknown>).fileIds)
+  );
+}
 
-    if (typeof value === "string") {
-      return value.trim();
-    }
+function selectRoundFileAttachments(
+  files: ProfileFileRecord[],
+  requestedIds: string[],
+  allowFallback: boolean,
+  history: ChatMessage[],
+): ProfileFileRecord[] {
+  const uploads = files.filter((file) => file.direction === "user");
+
+  if (!allowFallback || requestedIds.length > 0) {
+    const filesById = new Map(uploads.map((file) => [file.id, file]));
+    return requestedIds.flatMap((fileId) => {
+      const file = filesById.get(fileId);
+      return file === undefined ? [] : [file];
+    });
   }
 
-  return "";
+  const lastAssistant = [...history]
+    .reverse()
+    .find((message) => message.role === "assistant");
+  const threshold =
+    lastAssistant === undefined
+      ? new Date(Date.now() - recentUploadWindowMilliseconds).toISOString()
+      : lastAssistant.createdAt;
+
+  return uploads
+    .filter((file) => file.createdAt > threshold)
+    .slice(0, maxAttachmentCount)
+    .reverse();
+}
+
+// Files selected in the composer are uploaded to the profile store before the
+// message is sent; inject their extracted text into this round's instructions
+// so the model can answer from the attachment directly.
+async function readRoundAttachments(
+  profileId: string,
+  fileIds: string[],
+): Promise<ResumePromptAttachment[]> {
+  const attachments: ResumePromptAttachment[] = [];
+
+  for (const fileId of fileIds) {
+    const source = await readResumeSource(profileId, {
+      fileId,
+      maxCharacters: maxAttachmentCharacters,
+    }).catch((error: unknown) => {
+      console.error("Failed to read chat attachment", error);
+      return undefined;
+    });
+
+    if (source === undefined) {
+      continue;
+    }
+
+    attachments.push({
+      fileId: source.file.id,
+      name: source.file.name,
+      text: source.text,
+      truncated: source.truncated,
+    });
+  }
+
+  return attachments;
+}
+
+// The agent registers generated files through the shared store instead of
+// returning them on the stream; diffing ids tells us what to send back.
+async function collectGeneratedFiles(
+  profileId: string,
+  before: ProfileFileRecord[],
+): Promise<ChatFileAttachment[]> {
+  const knownIds = new Set(before.map((file) => file.id));
+
+  try {
+    const after = await readProfileFiles(profileId);
+
+    return after
+      .filter((file) => file.direction === "ai" && !knownIds.has(file.id))
+      .reverse()
+      .map(toChatFileAttachment);
+  } catch (error) {
+    console.error("Failed to read generated files", error);
+    return [];
+  }
 }
 
 async function handleChatStream(
@@ -148,6 +241,24 @@ async function handleChatStream(
   const profile = await ensureCurrentProfile();
   const config = await readRuntimeConfig();
   const memoriesBefore = await readMemories(profile.id);
+  const historyBeforeSend = await readChatMessages(chat.id);
+  const profileFilesBefore: ProfileFileRecord[] = await readProfileFiles(
+    profile.id,
+  ).catch((error: unknown) => {
+    console.error("Failed to snapshot profile files", error);
+    return [];
+  });
+  const roundFileRecords = selectRoundFileAttachments(
+    profileFilesBefore,
+    readFileIds(request.body),
+    !hasFileIdsField(request.body),
+    historyBeforeSend,
+  );
+  const attachments = await readRoundAttachments(
+    profile.id,
+    roundFileRecords.map((file) => file.id),
+  );
+  const userFiles = roundFileRecords.map(toChatFileAttachment);
   // Captured as constants so the usage closure keeps the narrowed types.
   const activeChatId = chat.id;
 
@@ -155,7 +266,6 @@ async function handleChatStream(
   // still leaves the question in the conversation. POST /api/chats already
   // wrote the opening message, so skip that exact duplicate instead of showing
   // the same bubble twice.
-  const historyBeforeSend = await readChatMessages(chat.id);
   const lastMessage = historyBeforeSend.at(-1);
   const openingMessageAlreadyStored =
     historyBeforeSend.length === 1 &&
@@ -164,7 +274,7 @@ async function handleChatStream(
     lastMessage.content === message;
 
   if (!openingMessageAlreadyStored) {
-    await appendChatMessage(activeChatId, "user", message);
+    await appendChatMessage(activeChatId, "user", message, userFiles);
   }
 
   const history = await readChatMessages(chat.id);
@@ -244,7 +354,10 @@ async function handleChatStream(
       abortSignal: abortController.signal,
       instructions: buildResumeInstructions(
         { profile, memories: memoriesBefore },
-        { referenceMemories: config.memoryReferenceEnabled },
+        {
+          referenceMemories: config.memoryReferenceEnabled,
+          attachments,
+        },
       ),
     });
 
@@ -338,8 +451,13 @@ async function handleChatStream(
       }
     }
 
-    if (replyText.trim().length > 0) {
-      await appendChatMessage(chat.id, "assistant", replyText);
+    const generatedFiles = await collectGeneratedFiles(
+      profile.id,
+      profileFilesBefore,
+    );
+
+    if (replyText.trim().length > 0 || generatedFiles.length > 0) {
+      await appendChatMessage(chat.id, "assistant", replyText, generatedFiles);
       replyPersisted = true;
     }
 
@@ -367,18 +485,28 @@ async function handleChatStream(
       abortedAfterStream || stopCause === "unknown",
     );
 
-    stream.send("done", { content: replyText });
+    stream.send("done", { content: replyText, files: generatedFiles });
     stream.close();
   } catch (error) {
     const aborted = abortController.signal.aborted;
+    const generatedFiles = await collectGeneratedFiles(
+      profile.id,
+      profileFilesBefore,
+    );
 
     // Keep whatever the user already saw, even when generation was cut short.
-    if (!replyPersisted && replyText.trim().length > 0) {
-      await appendChatMessage(chat.id, "assistant", replyText).catch(
-        (appendError: unknown) => {
-          console.error("Failed to persist partial reply", appendError);
-        },
-      );
+    if (
+      !replyPersisted &&
+      (replyText.trim().length > 0 || generatedFiles.length > 0)
+    ) {
+      await appendChatMessage(
+        chat.id,
+        "assistant",
+        replyText,
+        generatedFiles,
+      ).catch((appendError: unknown) => {
+        console.error("Failed to persist partial reply", appendError);
+      });
     }
 
     // A cut-short round still counts: tokens already spent are already spent.
@@ -416,7 +544,8 @@ async function resolveChatId(
   return undefined;
 }
 
-// GET /api/chats/:chatId/trace — tool-call history for the trace tab.
+// GET /api/chats/:chatId/trace — per-round input, output and tool calls for
+// the trace tab.
 async function handleChatTrace(
   request: Request,
   response: Response,
@@ -427,14 +556,7 @@ async function handleChatTrace(
     return;
   }
 
-  const lines = await readChatTraceLines(chatId);
-  const rounds: ChatTraceRound[] = lines.map((line) => ({
-    roundId: line.roundId,
-    createdAt: line.createdAt,
-    toolCalls: line.toolCalls,
-  }));
-
-  sendSuccess(response, rounds);
+  sendSuccess(response, await readChatTraceRounds(chatId));
 }
 
 // GET /api/chats/:chatId/stats — aggregated usage lines for the stats tab.
@@ -468,43 +590,6 @@ async function handleChatStats(
   sendSuccess(response, stats);
 }
 
-// POST /api/chats/:chatId/adopt — save one assistant reply as a resume file.
-// It goes through owner A's asset store, so the file shows up under "AI 发给我的文件".
-async function handleAdoptReply(
-  request: Request,
-  response: Response,
-): Promise<void> {
-  const chatId = await resolveChatId(request, response);
-
-  if (chatId === undefined) {
-    return;
-  }
-
-  const content = readTextField(request.body, "content");
-
-  if (content.length === 0 || content.length > maxAdoptLength) {
-    sendFailure(response, ResponseCode.INVALID_REQUEST, "content is required");
-    return;
-  }
-
-  const requestedTitle = readTextField(request.body, "title");
-  const baseTitle =
-    requestedTitle.length > 0 ? requestedTitle : defaultAdoptTitle;
-  const name = baseTitle.toLowerCase().endsWith(".md")
-    ? baseTitle
-    : `${baseTitle}.md`;
-  const profile = await ensureCurrentProfile();
-  const record = await registerGeneratedFile({
-    profileId: profile.id,
-    name,
-    content,
-    mimeType: "text/markdown",
-    chatId,
-  });
-
-  sendSuccess(response, record);
-}
-
 export function registerChatStreamRoutes(app: Express): void {
   app.post(`${apiPrefix}/chats/:chatId/stream`, (request, response) => {
     void handleChatStream(request, response).catch((error: unknown) => {
@@ -525,13 +610,6 @@ export function registerChatStreamRoutes(app: Express): void {
     void handleChatStats(request, response).catch((error: unknown) => {
       console.error("Chat stats route failed", error);
       sendFailure(response, ResponseCode.INTERNAL_ERROR, "stats unavailable");
-    });
-  });
-
-  app.post(`${apiPrefix}/chats/:chatId/adopt`, (request, response) => {
-    void handleAdoptReply(request, response).catch((error: unknown) => {
-      console.error("Chat adopt route failed", error);
-      sendFailure(response, ResponseCode.INTERNAL_ERROR, "adopt failed");
     });
   });
 }

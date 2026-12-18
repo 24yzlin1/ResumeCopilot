@@ -5,9 +5,15 @@
   import { resolveRequestError } from "@/common/errors";
   import { profileMemoryStore } from "@/common/stores/profileMemory.svelte";
   import * as Item from "$lib/components/ui/item";
+  import { Skeleton } from "$lib/components/ui/skeleton";
 
+  const skeletonCards = [0, 1, 2, 3];
   const memories = $derived(profileMemoryStore.memories);
   const error = $derived(profileMemoryStore.error);
+  const loading = $derived(
+    profileMemoryStore.loading ||
+      (!profileMemoryStore.loaded && error === null),
+  );
 
   $effect(() => {
     if (error !== null) {
@@ -35,7 +41,13 @@
   }
 </script>
 
-{#if memories.length > 0}
+{#if loading}
+  <div class={["grid", "gap-3", "sm:grid-cols-2"]}>
+    {#each skeletonCards as item (item)}
+      <Skeleton class={["h-44", "w-full"]} />
+    {/each}
+  </div>
+{:else if memories.length > 0}
   <div class={["grid", "gap-3", "sm:grid-cols-2"]}>
     {#each memories as memory (memory.id)}
       <Item.Root
@@ -55,7 +67,9 @@
             {memory.content}
           </Item.Description>
         </Item.Content>
-        <Item.Description class={["mt-auto", "shrink-0", "text-xs"]}>
+        <Item.Description
+          class={["mt-auto", "shrink-0", "text-xs", "font-mono"]}
+        >
           {formatSavedAt(memory.createdAt)}
         </Item.Description>
       </Item.Root>

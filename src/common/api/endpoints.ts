@@ -12,6 +12,8 @@ export const endpoints = {
   memories: () => "/memories",
   currentProfile: () => "/profile",
   profileFiles: () => "/profile/files",
+  profileFileDownload: (fileId: string) =>
+    `/profile/files/${encodePathSegment(fileId)}/download`,
   profileUploads: () => "/profile/uploads",
   interviews: () => "/interviews",
   interview: (interviewId: string) =>

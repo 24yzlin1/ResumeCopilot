@@ -2,15 +2,26 @@
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
   import type { ChatStats, ChatStopCause } from "$shared/chat";
-  import { RiBarChartLine } from "remixicon-svelte";
 
   import { getChatStats } from "@/common/api/chats";
   import { resolveRequestError } from "@/common/errors";
-  import * as Empty from "$lib/components/ui/empty";
-  import { Spinner } from "$lib/components/ui/spinner";
+  import * as Avatar from "$lib/components/ui/avatar";
+  import * as Item from "$lib/components/ui/item";
+  import { Skeleton } from "$lib/components/ui/skeleton";
+  import {
+    RiBox1Line,
+    RiCoinsLine,
+    RiDownloadLine,
+    RiChatAi2Line,
+    RiTimeLine,
+    RiTimerFlashLine,
+    RiToolsLine,
+    RiUploadLine,
+  } from "remixicon-svelte";
 
   const { chatId }: { chatId: string } = $props();
 
+  const skeletonItems = [0, 1, 2];
   let stats = $state<ChatStats | null>(null);
   let loading = $state(true);
 
@@ -40,15 +51,6 @@
     };
   });
 
-  const stopCauseLabels: Record<ChatStopCause, string> = {
-    stop_condition: "正常结束",
-    max_steps: "达到步数上限",
-    model_finished: "模型完成",
-    aborted: "已中止",
-    error: "出错",
-    unknown: "未知",
-  };
-
   function formatDuration(ms: number): string {
     if (!Number.isFinite(ms)) return "—";
     if (ms < 1000) return `${Math.round(ms)}ms`;
@@ -65,100 +67,144 @@
       minute: "2-digit",
     });
   }
-
-  function formatNumber(value: number): string {
-    return value.toLocaleString("zh-CN");
-  }
 </script>
 
 <div class={["flex", "flex-col", "gap-4"]}>
   {#if loading}
-    <div class={["flex", "items-center", "justify-center", "py-12"]}>
-      <Spinner class={["size-5", "text-muted-foreground"]} />
-    </div>
-  {:else if stats === null || stats.roundCount === 0}
-    <Empty.Root class={["border-none"]}>
-      <Empty.Media variant="icon">
-        <RiBarChartLine />
-      </Empty.Media>
-      <Empty.Title>暂无统计数据</Empty.Title>
-    </Empty.Root>
-  {:else}
-    <div class={["grid", "grid-cols-2", "gap-4", "sm:grid-cols-3"]}>
-      <div class={["flex", "flex-col", "gap-1"]}>
-        <span class={["text-xs", "text-muted-foreground"]}>轮次</span>
-        <span class={["text-2xl", "font-semibold"]}>{stats.roundCount}</span>
-      </div>
-      <div class={["flex", "flex-col", "gap-1"]}>
-        <span class={["text-xs", "text-muted-foreground"]}>工具调用</span>
-        <span class={["text-2xl", "font-semibold"]}>
-          {stats.toolCallCount}
-        </span>
-      </div>
-      <div class={["flex", "flex-col", "gap-1"]}>
-        <span class={["text-xs", "text-muted-foreground"]}>总 token</span>
-        <span class={["text-2xl", "font-semibold"]}>
-          {formatNumber(stats.totalTokens)}
-        </span>
-      </div>
-      <div class={["flex", "flex-col", "gap-1"]}>
-        <span class={["text-xs", "text-muted-foreground"]}>输入 token</span>
-        <span class={["text-lg", "font-medium"]}>
-          {formatNumber(stats.inputTokens)}
-        </span>
-      </div>
-      <div class={["flex", "flex-col", "gap-1"]}>
-        <span class={["text-xs", "text-muted-foreground"]}>输出 token</span>
-        <span class={["text-lg", "font-medium"]}>
-          {formatNumber(stats.outputTokens)}
-        </span>
-      </div>
-      {#if stats.partialRoundCount > 0}
-        <div class={["flex", "flex-col", "gap-1"]}>
-          <span class={["text-xs", "text-muted-foreground"]}>部分轮次</span>
-          <span class={["text-lg", "font-medium"]}>
-            {stats.partialRoundCount}
-          </span>
-        </div>
-      {/if}
-    </div>
-
-    <div class={["flex", "flex-col", "gap-3"]}>
-      {#each stats.rounds as round, index (round.roundId)}
-        <section class={["flex", "flex-col", "gap-1"]}>
-          <div class={["flex", "items-center", "justify-between", "gap-2"]}>
-            <span class={["text-sm", "font-medium"]}>
-              第 {index + 1} 轮
-              {#if round.partial}
-                <span class={["text-muted-foreground", "font-normal"]}>
-                  （部分）
-                </span>
-              {/if}
-            </span>
-            <span class={["text-xs", "text-muted-foreground"]}>
-              {formatTime(round.createdAt)}
-            </span>
-          </div>
-          <div
-            class={[
-              "flex",
-              "flex-wrap",
-              "gap-x-4",
-              "gap-y-1",
-              "text-xs",
-              "text-muted-foreground",
-            ]}
-          >
-            <span>{round.model}</span>
-            <span>{stopCauseLabels[round.stopCause]}</span>
-            <span>{formatDuration(round.durationMilliseconds)}</span>
-            <span>{round.stepCount} 步</span>
-            <span>{round.toolCallCount} 次工具</span>
-            <span>输入 {formatNumber(round.inputTokens)}</span>
-            <span>输出 {formatNumber(round.outputTokens)}</span>
-          </div>
-        </section>
+    <div class={["flex", "gap-4"]}>
+      {#each skeletonItems as item (item)}
+        <Skeleton class={["h-44", "w-48", "rounded-2xl"]} />
       {/each}
     </div>
+
+    {#each skeletonItems as item (item)}
+      <Item.Root>
+        <Item.Media class={["size-8"]}>
+          <Skeleton class={["size-8", "rounded-lg"]} />
+        </Item.Media>
+        <Item.Content>
+          <Skeleton class={["h-4", "w-56"]} />
+          <Skeleton class={["h-3", "w-64"]} />
+          <Skeleton class={["h-3", "w-40"]} />
+        </Item.Content>
+      </Item.Root>
+    {/each}
+  {:else if stats}
+    <div class={["flex", "gap-4"]}>
+      <Item.Root
+        variant="muted"
+        class={[
+          "flex",
+          "h-44",
+          "w-48",
+          "flex-col",
+          "items-stretch",
+          "overflow-hidden",
+        ]}
+      >
+        <Item.Media class={["size-8"]}>
+          <RiChatAi2Line />
+        </Item.Media>
+        <Item.Content>
+          <Item.Title class={["h-8"]}>轮次</Item.Title>
+          <Item.Description class={["text-2xl", "font-semibold", "font-mono"]}>
+            {stats.roundCount}
+          </Item.Description>
+        </Item.Content>
+      </Item.Root>
+      <Item.Root
+        variant="muted"
+        class={[
+          "flex",
+          "h-44",
+          "w-48",
+          "flex-col",
+          "items-stretch",
+          "overflow-hidden",
+        ]}
+      >
+        <Item.Media class={["size-8"]}>
+          <RiToolsLine />
+        </Item.Media>
+        <Item.Content>
+          <Item.Title class={["h-8"]}>工具调用</Item.Title>
+          <Item.Description class={["text-2xl", "font-semibold", "font-mono"]}>
+            {stats.toolCallCount}
+          </Item.Description>
+        </Item.Content>
+      </Item.Root>
+      <Item.Root
+        variant="muted"
+        class={[
+          "flex",
+          "h-44",
+          "w-48",
+          "flex-col",
+          "items-stretch",
+          "overflow-hidden",
+        ]}
+      >
+        <Item.Media class={["size-8"]}>
+          <RiCoinsLine />
+        </Item.Media>
+        <Item.Content>
+          <Item.Title class={["h-8"]}>token 消耗</Item.Title>
+          <Item.Description class={["text-2xl", "font-semibold", "font-mono"]}>
+            {stats.totalTokens}
+          </Item.Description>
+          <Item.Description
+            class={["flex", "gap-4", "font-semibold", "font-mono"]}
+          >
+            <p class={["flex", "gap-2", "items-center"]}>
+              <RiUploadLine class="size-4" />
+              {stats.inputTokens}
+            </p>
+            <p class={["flex", "gap-2", "items-center"]}>
+              <RiDownloadLine class="size-4" />
+              {stats.outputTokens}
+            </p>
+          </Item.Description>
+        </Item.Content>
+      </Item.Root>
+    </div>
+
+    {#each stats.rounds as round, index (round.roundId)}
+      <Item.Root>
+        <Item.Media class={["size-8"]}>
+          <Avatar.Root class={["rounded-lg"]}>
+            <Avatar.Fallback>{index + 1}</Avatar.Fallback>
+          </Avatar.Root>
+        </Item.Media>
+        <Item.Content>
+          <Item.Title class={["font-mono"]}>{round.roundId}</Item.Title>
+          <Item.Description class={["font-mono"]}>
+            <p class={["flex", "gap-2", "items-center"]}>
+              <RiBox1Line class="size-4" />
+              {round.model}
+            </p>
+            <p class={["flex", "gap-2", "items-center"]}>
+              <RiUploadLine class="size-4" />
+              {round.inputTokens}
+            </p>
+            <p class={["flex", "gap-2", "items-center"]}>
+              <RiDownloadLine class="size-4" />
+              {round.outputTokens}
+            </p>
+            <p class={["flex", "gap-2", "items-center"]}>
+              <RiToolsLine class="size-4" />
+              {round.toolCallCount}
+            </p>
+            <p class={["flex", "gap-2", "items-center"]}>
+              <RiTimerFlashLine class="size-4" />
+              {formatDuration(round.durationMilliseconds)}
+            </p>
+            <p class={["flex", "gap-2", "items-center"]}>
+              <RiTimeLine class="size-4" />
+              {formatTime(round.createdAt)}
+            </p>
+          </Item.Description>
+        </Item.Content>
+      </Item.Root>
+    {/each}
   {/if}
 </div>
