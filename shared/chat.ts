@@ -56,6 +56,9 @@ export type ChatStreamEvent =
 // Payloads are frozen: POST /api/chats/:chatId/stream emits exactly these six
 // events in this order (text-delta / tool-call / tool-result / memory-write /
 // done / error), and the client switches on `event`. Add fields, never rename.
+// POST /api/chats/:chatId/regenerate emits the same six events: it drops the
+// trailing assistant reply (with its trace / usage lines) and re-runs the loop
+// from the last user message, so the chat keeps one reply per round.
 
 // Why the agent loop stopped. `stop_condition` means stopWhen matched,
 // `max_steps` means the loop ran out of budget, `aborted` means the client left.
@@ -88,7 +91,7 @@ export interface ChatUsageLine {
   createdAt: string;
 }
 
-// Tool calls of one round, persisted as a `trace` line right after the usage
+// Tool calls of one round, persisted as a `trace` line right before the usage
 // line. Rounds that never called a tool do not write this line.
 export interface ChatTraceLine {
   type: "trace";

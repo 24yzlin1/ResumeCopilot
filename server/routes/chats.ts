@@ -1,6 +1,7 @@
 import type { Express } from "express";
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
+import { mkdir, rename, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 
 import type {
   ChatFileAttachment,
@@ -185,6 +186,58 @@ export async function appendChatUsage(line: ChatUsageLine): Promise<void> {
 // One trace line per round that called at least one tool.
 export async function appendChatTrace(line: ChatTraceLine): Promise<void> {
   await appendJsonlFile(messagesPath(line.chatId), line);
+}
+
+// Rewrites the whole file through a temp file so a regenerate never leaves a
+// half-truncated conversation behind.
+async function writeChatJsonlLines(
+  chatId: string,
+  lines: ChatJsonlLine[],
+): Promise<void> {
+  const path = messagesPath(chatId);
+  const tempPath = `${path}.tmp`;
+  const content =
+    lines.length === 0
+      ? ""
+      : `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`;
+
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(tempPath, content, "utf8");
+  await rename(tempPath, path);
+}
+
+// Regenerate replaces the last assistant reply: drop the trailing assistant
+// message plus the trace / usage lines that closed its round, and hand back
+// the user message the new round should answer. Returns undefined when the
+// conversation has no user message to regenerate from.
+export async function prepareChatRegenerate(
+  chatId: string,
+): Promise<ChatMessage | undefined> {
+  const path = messagesPath(chatId);
+  const lines = await readJsonlFile<ChatJsonlLine>(path);
+  let cutIndex = lines.length;
+
+  while (cutIndex > 0) {
+    const line = lines[cutIndex - 1];
+
+    if (isChatMessage(line) && line.role === "user") {
+      break;
+    }
+
+    cutIndex -= 1;
+  }
+
+  if (cutIndex === 0) {
+    return undefined;
+  }
+
+  const userMessage = lines[cutIndex - 1] as ChatMessage;
+
+  if (cutIndex < lines.length) {
+    await writeChatJsonlLines(chatId, lines.slice(0, cutIndex));
+  }
+
+  return userMessage;
 }
 
 export function readMessageText(body: unknown): string {
