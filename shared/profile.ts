@@ -1,8 +1,14 @@
+export interface ProfileCustomField {
+  label: string;
+  value: string;
+}
+
 export interface ProfileRecord {
   id: string;
   name: string;
   targetRole: string;
   resumeVersion: string;
+  customFields?: ProfileCustomField[];
   createdAt: string;
   updatedAt: string;
 }

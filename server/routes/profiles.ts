@@ -1,17 +1,68 @@
 import type { Express } from "express";
 
-import type { ProfileRecord } from "../../shared/profile.js";
+import type {
+  ProfileCustomField,
+  ProfileRecord,
+} from "../../shared/profile.js";
 import { ResponseCode } from "../../shared/response.js";
 import { ensureCurrentProfile, writeCurrentProfile } from "../profile-store.js";
 import { sendFailure, sendSuccess } from "../response.js";
 
 const apiPrefix = "/api";
+const maxCustomFields = 20;
+const maxCustomFieldLabelLength = 40;
+const maxCustomFieldValueLength = 500;
 
 type ProfileFields = {
   name?: string;
   targetRole?: string;
   resumeVersion?: string;
+  customFields?: ProfileCustomField[];
 };
+
+function readCustomFields(
+  value: unknown,
+): ProfileCustomField[] | undefined | null {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (!Array.isArray(value) || value.length > maxCustomFields) {
+    return null;
+  }
+
+  const fields: ProfileCustomField[] = [];
+
+  for (const item of value) {
+    if (typeof item !== "object" || item === null) {
+      return null;
+    }
+
+    const record = item as Record<string, unknown>;
+    const label = record.label;
+    const content = record.value;
+
+    if (typeof label !== "string" || typeof content !== "string") {
+      return null;
+    }
+
+    const trimmedLabel = label.trim();
+    const trimmedValue = content.trim();
+
+    if (
+      trimmedLabel.length === 0 ||
+      trimmedLabel.length > maxCustomFieldLabelLength ||
+      trimmedValue.length === 0 ||
+      trimmedValue.length > maxCustomFieldValueLength
+    ) {
+      return null;
+    }
+
+    fields.push({ label: trimmedLabel, value: trimmedValue });
+  }
+
+  return fields;
+}
 
 function readProfileFields(body: unknown): ProfileFields | undefined {
   if (typeof body !== "object" || body === null) {
@@ -33,6 +84,16 @@ function readProfileFields(body: unknown): ProfileFields | undefined {
     }
 
     fields[key] = value.trim();
+  }
+
+  const customFields = readCustomFields(record.customFields);
+
+  if (customFields === null) {
+    return undefined;
+  }
+
+  if (customFields !== undefined) {
+    fields.customFields = customFields;
   }
 
   return fields;
@@ -64,6 +125,7 @@ export function registerProfileRoutes(app: Express): void {
       name: fields.name ?? current.name,
       targetRole: fields.targetRole ?? current.targetRole,
       resumeVersion: fields.resumeVersion ?? current.resumeVersion,
+      customFields: fields.customFields ?? current.customFields ?? [],
       updatedAt: new Date().toISOString(),
     };
 

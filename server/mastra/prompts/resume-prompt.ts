@@ -67,11 +67,19 @@ export interface ResumePromptAttachment {
 function formatProfile(profile: ProfileRecord): string {
   const targetRole = profile.targetRole.trim();
   const resumeVersion = profile.resumeVersion.trim();
+  const customFields = (profile.customFields ?? [])
+    .map((field) => ({ label: field.label.trim(), value: field.value.trim() }))
+    .filter((field) => field.label.length > 0 && field.value.length > 0);
+  const customLabel =
+    customFields.length > 0
+      ? customFields.map((field) => `${field.label}：${field.value}`).join("；")
+      : "未填写";
 
   return [
     `姓名：${profile.name.trim().length > 0 ? profile.name.trim() : "未填写"}`,
     `目标岗位：${targetRole.length > 0 ? targetRole : "未填写"}`,
     `简历版本：${resumeVersion.length > 0 ? resumeVersion : "未填写"}`,
+    `自定义信息：${customLabel}`,
   ].join("；");
 }
 

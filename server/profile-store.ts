@@ -38,6 +38,7 @@ export async function ensureCurrentProfile(): Promise<ProfileRecord> {
     name: generateRandomAlias(),
     targetRole: "",
     resumeVersion: "",
+    customFields: [],
     createdAt: now,
     updatedAt: now,
   };

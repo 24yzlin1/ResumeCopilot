@@ -1,4 +1,8 @@
-import type { ProfileFileRecord, ProfileRecord } from "$shared/profile";
+import type {
+  ProfileCustomField,
+  ProfileFileRecord,
+  ProfileRecord,
+} from "$shared/profile";
 
 import { endpoints } from "./endpoints";
 import { API_BASE_URL, request, requestMultipart } from "./rest-client";
@@ -7,10 +11,15 @@ export interface ProfileInput {
   name: string;
   targetRole?: string;
   resumeVersion?: string;
+  customFields?: ProfileCustomField[];
 }
 
 export async function getCurrentProfile(): Promise<ProfileRecord> {
   return request<ProfileRecord>(endpoints.currentProfile());
+}
+
+export async function listProfileFiles(): Promise<ProfileFileRecord[]> {
+  return request<ProfileFileRecord[]>(endpoints.profileFiles());
 }
 
 export async function updateCurrentProfile(
