@@ -8,9 +8,9 @@
   import * as Bubble from "$lib/components/ui/bubble";
   import * as Marker from "$lib/components/ui/marker";
   import * as Message from "$lib/components/ui/message";
-  import { Spinner } from "$lib/components/ui/spinner";
 
   import TraceList from "./TraceList.svelte";
+  import { Spinner } from "@/lib/components/ui/spinner";
 
   const {
     reply,
@@ -72,19 +72,6 @@
 
     <Message.Content>
       <div class={["flex", "flex-col", "gap-3"]}>
-        <div
-          class={[
-            "flex",
-            "items-center",
-            "gap-2",
-            "text-muted-foreground",
-            "text-sm",
-          ]}
-        >
-          <Spinner class={["size-3"]} />
-          <span>{reply.statusLine}</span>
-        </div>
-
         <TraceList toolCalls={reply.toolCalls} />
 
         {#if visibleContent.length > 0}
@@ -104,6 +91,15 @@
           </Marker.Root>
         {/if}
       </div>
+
+      <Marker.Root class={["shimmer"]}>
+        <Marker.Icon>
+          <Spinner />
+        </Marker.Icon>
+        <Marker.Content>
+          {reply.statusLine}
+        </Marker.Content>
+      </Marker.Root>
     </Message.Content>
   </Message.Root>
 {/if}
