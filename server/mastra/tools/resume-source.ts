@@ -34,6 +34,35 @@ export interface ReadResumeSourceOptions {
   maxCharacters?: number;
 }
 
+async function readTextSource(
+  file: ProfileFileRecord,
+  maxCharactersOption?: number,
+): Promise<ResumeSource | undefined> {
+  const relativePath =
+    file.textRelativePath ??
+    (file.direction === "ai" ? file.relativePath : undefined);
+
+  if (relativePath === undefined) {
+    return undefined;
+  }
+
+  const fullText = await readFile(
+    resolveDataRelativePath(relativePath),
+    "utf8",
+  );
+  const maxCharacters = Math.max(
+    200,
+    maxCharactersOption ?? defaultMaxCharacters,
+  );
+  const text = fullText.trim();
+
+  return {
+    file,
+    text: text.slice(0, maxCharacters),
+    truncated: text.length > maxCharacters,
+  };
+}
+
 // Returns the extracted text of the requested upload, or the newest upload that
 // still has a text copy. Original binaries are never read here.
 export async function readResumeSource(
@@ -48,23 +77,36 @@ export async function readResumeSource(
       ? files[0]
       : files.find((item) => item.id === options.fileId);
 
-  if (file === undefined || file.textRelativePath === undefined) {
+  if (file === undefined) {
     return undefined;
   }
 
-  const fullText = await readFile(
-    resolveDataRelativePath(file.textRelativePath),
-    "utf8",
-  );
-  const maxCharacters = Math.max(
-    200,
-    options.maxCharacters ?? defaultMaxCharacters,
-  );
-  const text = fullText.trim();
+  return readTextSource(file, options.maxCharacters);
+}
 
-  return {
-    file,
-    text: text.slice(0, maxCharacters),
-    truncated: text.length > maxCharacters,
-  };
+export interface ReadProfileFileSourceOptions {
+  fileId?: string;
+  maxCharacters?: number;
+}
+
+// Reads any file owned by the profile: historical uploads through their masked
+// extracted text, and AI-generated files through their stored text content.
+export async function readProfileFileSource(
+  profileId: string,
+  options: ReadProfileFileSourceOptions = {},
+): Promise<ResumeSource | undefined> {
+  const files = await readProfileFiles(profileId);
+  const file =
+    options.fileId === undefined
+      ? files.find(
+          (item) =>
+            item.direction === "user" && item.textRelativePath !== undefined,
+        )
+      : files.find((item) => item.id === options.fileId);
+
+  if (file === undefined) {
+    return undefined;
+  }
+
+  return readTextSource(file, options.maxCharacters);
 }

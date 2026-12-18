@@ -24,6 +24,8 @@
 
   const toolTitles: Record<string, string> = {
     read_profile: "读取求职档案",
+    list_files: "查看历史文件",
+    read_file: "读取文件",
     read_resume: "读取简历",
     jd_diff: "比对 JD 差距",
     propose_bullet: "生成改写建议",

@@ -79,7 +79,8 @@ Owner：E (按钮与状态)、D (Composer 语音模式绑定)、C (当前题目�
 
 ## 5. B — 简历 Agent + 记忆
 
-- [x] Mastra resume agent + 工具：`read_profile`、`read_resume`、`jd_diff`、`propose_bullet`、`update_resume`、`save_memory`
+- [x] Mastra resume agent + 工具：`read_profile`、`list_files`、`read_file`、`read_resume`、`jd_diff`、`propose_bullet`、`update_resume`、`save_memory`
+- [x] Agent 历史文件能力：`list_files` 列出历史上传 / AI 生成文件，`read_file` 按 fileId 读取任意历史文件内容
 - [x] `thread = chatId`、`resource = profileId` (文件版：`data/chats/<chatId>.jsonl` + `data/memories.json`)
 - [x] `POST /api/chats/:chatId/stream`：`text-delta` / `tool-call` / `tool-result` / `memory-write` / `done` / `error`
 - [x] 客户端 `streamChatReply` 完整实现
@@ -90,7 +91,7 @@ Owner：E (按钮与状态)、D (Composer 语音模式绑定)、C (当前题目�
 - [x] Agent 生成文件时注册到 A 的 asset store (`update_resume`)，并通过消息 `files` 字段直接发送给用户
 - [x] 对话附件：`fileIds` 透传、用户消息文件落库与文件卡片展示、附件文本注入本轮 instructions (含旧客户端 / 竞态兜底)
 - [x] 移除 `POST /api/chats/:chatId/adopt` 与客户端 `adoptChatReply`
-- [x] Prompt v1/v2/v3/v4 (v4 支持附件直接回答与 AI 发送文件)
+- [x] Prompt v1/v2/v3/v4/v5 (v4 支持附件直接回答与 AI 发送文件，v5 支持通过 `list_files` + `read_file` 读取历史文件)
 - [x] 附加：`GET /api/chats/:chatId/trace` (含用户输入 / AI 输出 /token)、`GET /api/chats/:chatId/stats` 及客户端 helpers
 
 **负责文件**
