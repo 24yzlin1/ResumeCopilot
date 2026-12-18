@@ -1,6 +1,6 @@
 ﻿<script lang="ts">
   import { tick } from "svelte";
-  import { RiRobot2Line } from "remixicon-svelte";
+  import { RiRefreshLine, RiRobot2Line } from "remixicon-svelte";
   import { push, router } from "svelte-spa-router";
   import { toast } from "svelte-sonner";
 
@@ -11,7 +11,10 @@
   } from "$shared/chat";
   import type { ProfileFileRecord } from "$shared/profile";
   import { createChat, getChat } from "@/common/api/chats";
-  import { streamChatReply } from "@/common/api/chat-stream";
+  import {
+    regenerateChatReply,
+    streamChatReply,
+  } from "@/common/api/chat-stream";
   import { profileFileDownloadUrl } from "@/common/api/profiles";
   import type { ChatMessage } from "@/common/api/types";
   import { conversations } from "@/common/stores/conversations.svelte";
@@ -19,6 +22,7 @@
   import { resolveErrorMessage, resolveRequestError } from "@/common/errors";
   import * as Avatar from "$lib/components/ui/avatar";
   import * as Bubble from "$lib/components/ui/bubble";
+  import { Button } from "$lib/components/ui/button";
   import * as Message from "$lib/components/ui/message";
   import * as Tabs from "$lib/components/ui/tabs";
 
@@ -327,6 +331,54 @@
     }
   }
 
+  // Re-run the last round. The server drops the trailing assistant reply
+  // (and its trace / usage lines), so mirror that removal locally before
+  // streaming; all six events are handled by the same applyEvent.
+  async function handleRegenerate(): Promise<void> {
+    if (chatId === undefined || pendingReply !== null) {
+      return;
+    }
+
+    const last = messages.at(-1);
+    if (last === undefined || last.role !== "assistant") {
+      return;
+    }
+
+    messages = messages.slice(0, -1);
+
+    abortController?.abort();
+    const controller = new AbortController();
+    abortController = controller;
+
+    pendingReply = {
+      content: "",
+      toolCalls: [],
+      statusLine: "正在重新生成…",
+      startedAt: Date.now(),
+    };
+
+    try {
+      await regenerateChatReply({
+        chatId,
+        signal: controller.signal,
+        onEvent: applyEvent,
+      });
+
+      if (pendingReply !== null) {
+        finalizePendingReply();
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        toast.error(resolveRequestError(error));
+        finalizePendingReply();
+      }
+    } finally {
+      if (abortController === controller) {
+        abortController = undefined;
+      }
+    }
+  }
+
   async function handleSend(
     message: string,
     files: ProfileFileRecord[] = [],
@@ -395,7 +447,7 @@
     {:else}
       <Page.Container class={["gap-4", "py-8"]}>
         <Message.Group class={["flex", "flex-col", "gap-4"]}>
-          {#each messages as entry (entry.id)}
+          {#each messages as entry, index (entry.id)}
             <Message.Root
               align={entry.role === "user" ? "end" : "start"}
               id={`message-${entry.id}`}
@@ -442,6 +494,18 @@
                       />
                     {/each}
                   </div>
+                {/if}
+                {#if entry.role === "assistant" && index === messages.length - 1 && pendingReply === null}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label="重新生成回复"
+                    title="重新生成回复"
+                    onclick={handleRegenerate}
+                  >
+                    <RiRefreshLine class="size-4" />
+                    重新生成
+                  </Button>
                 {/if}
               </Message.Content>
             </Message.Root>
