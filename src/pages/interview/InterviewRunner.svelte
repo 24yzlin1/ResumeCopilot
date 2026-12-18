@@ -13,9 +13,16 @@
     id: string;
     role: "assistant" | "user";
     content: string;
+    pending?: boolean;
   }
 
-  const { record = null }: { record?: InterviewRecord | null } = $props();
+  const {
+    record = null,
+    pendingAnswer = null,
+  }: {
+    record?: InterviewRecord | null;
+    pendingAnswer?: string | null;
+  } = $props();
 
   const displayName = $derived(profileStore.profile?.name.trim() || "用户");
   const avatarLetter = $derived.by(() => {
@@ -47,12 +54,61 @@
       }
     }
 
+    // Show the sent answer at once while the model is still working.
+    if (pendingAnswer !== null && pendingAnswer.trim().length > 0) {
+      entries.push({
+        id: "pending-answer",
+        role: "user",
+        content: pendingAnswer,
+        pending: true,
+      });
+    }
+
     return entries;
+  });
+
+  let bottomAnchor = $state<HTMLDivElement | null>(null);
+  let cameraSlot = $state<HTMLDivElement | null>(null);
+  let compactCamera = $state(false);
+
+  $effect(() => {
+    // Depend on the whole list so new messages and pending-state swaps both scroll.
+    const currentMessages = messages;
+    void currentMessages;
+    bottomAnchor?.scrollIntoView({ block: "end", behavior: "smooth" });
+  });
+
+  $effect(() => {
+    const slot = cameraSlot;
+
+    if (slot === null) {
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+
+        if (entry === undefined) {
+          return;
+        }
+
+        // Only shrink when the camera scrolls above the viewport, never below it.
+        compactCamera = !entry.isIntersecting && entry.boundingClientRect.top < 0;
+      },
+      { threshold: 0 },
+    );
+    observer.observe(slot);
+
+    return () => observer.disconnect();
   });
 </script>
 
 <div class={["flex", "flex-col", "gap-6"]}>
-  <InterviewCamera />
+  <!-- The slot keeps its height so shrinking the camera never shifts the message flow. -->
+  <div bind:this={cameraSlot} class={["relative", "w-full", "aspect-video"]}>
+    <InterviewCamera compact={compactCamera} />
+  </div>
 
   <Message.Group class={["flex", "flex-col", "gap-4"]}>
     {#each messages as message (message.id)}
@@ -65,22 +121,26 @@
           {:else}
             <Avatar.Root>
               <Avatar.Fallback>
-                <RiRobot2Line class={["size-4"]} />
+                <RiRobot2Line class="size-4" />
               </Avatar.Fallback>
             </Avatar.Root>
           {/if}
         </Message.Avatar>
         <Message.Content>
-          <Bubble.Root variant={message.role === "user" ? "default" : "muted"}>
+          <Bubble.Root
+            variant={message.role === "user" ? "default" : "muted"}
+            class={message.pending ? "opacity-70" : undefined}
+          >
             <Bubble.Content class={["whitespace-pre-wrap"]}>
               {message.content}
+              {#if message.pending}
+                <span class={["ml-2", "text-xs", "opacity-70"]}>发送中…</span>
+              {/if}
             </Bubble.Content>
           </Bubble.Root>
         </Message.Content>
       </Message.Root>
     {/each}
+    <div bind:this={bottomAnchor} aria-hidden="true"></div>
   </Message.Group>
 </div>
-
-<!-- TODO(owner C): question generation, structured scoring and scoring state. -->
-<!-- TODO(owner E): load the run record, STT/TTS input and auto-scroll. -->
