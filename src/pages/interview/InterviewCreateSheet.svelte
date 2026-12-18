@@ -1,4 +1,10 @@
 <script lang="ts">
+  import { push } from "svelte-spa-router";
+  import { toast } from "svelte-sonner";
+
+  import type { CreateInterviewInput } from "$shared/interview";
+  import { createInterview } from "@/common/api/interviews";
+  import { resolveRequestError } from "@/common/errors";
   import { Button } from "$lib/components/ui/button";
   import * as Field from "$lib/components/ui/field";
   import { Input } from "$lib/components/ui/input";
@@ -6,14 +12,21 @@
   import * as Sheet from "$lib/components/ui/sheet";
   import { Textarea } from "$lib/components/ui/textarea";
 
-  let { open = $bindable(false) }: { open?: boolean } = $props();
+  let {
+    open = $bindable(false),
+    onCreated,
+  }: {
+    open?: boolean;
+    onCreated?: () => void;
+  } = $props();
 
   let targetRole = $state("");
   let totalQuestions = $state(5);
   let difficulty = $state("");
   let jobDescription = $state("");
+  let submitting = $state(false);
 
-  const canCreate = $derived(targetRole.trim().length > 0);
+  const canCreate = $derived(targetRole.trim().length > 0 && !submitting);
 
   $effect(() => {
     if (!open) {
@@ -26,9 +39,30 @@
     jobDescription = "";
   });
 
-  function create(): void {
-    // TODO(owner C): create the interview through POST /api/interviews.
-    // TODO(owner E): navigate to /interview/:interviewId after creation.
+  async function create(): Promise<void> {
+    if (!canCreate) {
+      return;
+    }
+
+    const input: CreateInterviewInput = {
+      targetRole: targetRole.trim(),
+      totalQuestions,
+      difficulty: difficulty.length > 0 ? difficulty : undefined,
+      jobDescription: jobDescription.trim().length > 0 ? jobDescription.trim() : undefined,
+    };
+
+    submitting = true;
+
+    try {
+      const record = await createInterview(input);
+      open = false;
+      onCreated?.();
+      await push(`/interview/${record.id}`);
+    } catch (error) {
+      toast.error(resolveRequestError(error));
+    } finally {
+      submitting = false;
+    }
   }
 </script>
 
@@ -81,8 +115,8 @@
     </div>
 
     <Sheet.Footer>
-      <Button class={["w-full"]} disabled={!canCreate} onclick={create}>
-        创建
+      <Button class={["w-full"]} disabled={!canCreate} onclick={() => void create()}>
+        {submitting ? "正在创建…" : "创建"}
       </Button>
     </Sheet.Footer>
   </Sheet.Content>
