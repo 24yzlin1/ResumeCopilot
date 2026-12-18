@@ -1,9 +1,11 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { RiBrainLine } from "remixicon-svelte";
   import { toast } from "svelte-sonner";
 
   import { resolveRequestError } from "@/common/errors";
   import { profileMemoryStore } from "@/common/stores/profileMemory.svelte";
+  import * as Empty from "$lib/components/ui/empty";
   import * as Item from "$lib/components/ui/item";
   import { Skeleton } from "$lib/components/ui/skeleton";
 
@@ -76,5 +78,15 @@
     {/each}
   </div>
 {:else}
-  <!-- TODO(owner B): loading state -->
+  <Empty.Root>
+    <Empty.Header>
+      <Empty.Media variant="icon">
+        <RiBrainLine />
+      </Empty.Media>
+      <Empty.Title>还没有记忆</Empty.Title>
+      <Empty.Description>
+        和助手聊聊你的目标岗位、优势或顾虑，重要信息会记在这里。
+      </Empty.Description>
+    </Empty.Header>
+  </Empty.Root>
 {/if}

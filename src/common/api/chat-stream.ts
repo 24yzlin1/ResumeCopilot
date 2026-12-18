@@ -52,28 +52,26 @@ function parseSseFrame(frame: string): ChatStreamEvent | undefined {
 
 // Server side is live in server/routes/chat-stream.ts; the six payloads are
 // frozen in $shared/chat, so this parser needs no change when the backend grows.
-// TODO(owner D): call this from Chat.svelte and wire the stop button to the abort signal.
-export async function streamChatReply(
-  options: StreamChatReplyOptions,
+async function requestChatStream(
+  path: string,
+  body: unknown,
+  options: {
+    signal?: AbortSignal;
+    onEvent: (event: ChatStreamEvent) => void;
+  },
 ): Promise<void> {
   let response: Response;
 
   try {
-    response = await fetch(
-      `${API_BASE_URL}${endpoints.chatStream(options.chatId)}`,
-      {
-        method: "POST",
-        headers: {
-          Accept: "text/event-stream",
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          message: options.message,
-          fileIds: options.fileIds ?? [],
-        }),
-        signal: options.signal,
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method: "POST",
+      headers: {
+        Accept: "text/event-stream",
+        "Content-Type": "application/json",
       },
-    );
+      body: JSON.stringify(body),
+      signal: options.signal,
+    });
   } catch (error) {
     if (isAbortError(error)) {
       return;
@@ -145,4 +143,34 @@ export async function streamChatReply(
   } finally {
     reader.releaseLock();
   }
+}
+
+export async function streamChatReply(
+  options: StreamChatReplyOptions,
+): Promise<void> {
+  await requestChatStream(
+    endpoints.chatStream(options.chatId),
+    { message: options.message, fileIds: options.fileIds ?? [] },
+    options,
+  );
+}
+
+export interface RegenerateChatReplyOptions {
+  chatId: string;
+  signal?: AbortSignal;
+  onEvent: (event: ChatStreamEvent) => void;
+}
+
+// POST /api/chats/:chatId/regenerate replaces the last assistant reply. Same
+// six events as streamChatReply; the server drops the old reply before
+// streaming, so callers should remove the trailing assistant bubble first.
+// Path is built from endpoints.chat so A's endpoints.ts stays untouched.
+export async function regenerateChatReply(
+  options: RegenerateChatReplyOptions,
+): Promise<void> {
+  await requestChatStream(
+    `${endpoints.chat(options.chatId)}/regenerate`,
+    {},
+    options,
+  );
 }

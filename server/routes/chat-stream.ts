@@ -2,6 +2,7 @@ import type { MastraMessageV1 } from "@mastra/core/agent/message-list";
 import type { Express, Request, Response } from "express";
 import { randomUUID } from "node:crypto";
 
+import type { RuntimeConfig } from "../../shared/config.js";
 import type {
   ChatFileAttachment,
   ChatStats,
@@ -9,7 +10,8 @@ import type {
   ChatUsageLine,
   ToolCallRecord,
 } from "../../shared/chat.js";
-import type { ProfileFileRecord } from "../../shared/profile.js";
+import type { MemoryRecord } from "../../shared/memory.js";
+import type { ProfileFileRecord, ProfileRecord } from "../../shared/profile.js";
 import { ResponseCode } from "../../shared/response.js";
 import { readRuntimeConfig } from "../config-store.js";
 import {
@@ -22,12 +24,13 @@ import { readMemories } from "../memory-store.js";
 import { readProfileFiles } from "../profile-file-store.js";
 import { ensureCurrentProfile } from "../profile-store.js";
 import { sendFailure, sendSuccess } from "../response.js";
-import { createSseStream } from "../sse.js";
+import { createSseStream, type SseStream } from "../sse.js";
 import {
   appendChatMessage,
   appendChatTrace,
   appendChatUsage,
   findChatRecord,
+  prepareChatRegenerate,
   readChatMessages,
   readChatTraceRounds,
   readChatUsageLines,
@@ -35,6 +38,7 @@ import {
   readMessageText,
   toChatFileAttachment,
   type ChatMessage,
+  type ChatRecord,
 } from "./chats.js";
 
 const apiPrefix = "/api";
@@ -201,83 +205,35 @@ async function collectGeneratedFiles(
   }
 }
 
-async function handleChatStream(
-  request: Request,
-  response: Response,
-): Promise<void> {
-  const stream = createSseStream(response);
-  const abortController = new AbortController();
+type AgentRoundInput = {
+  stream: SseStream;
+  abortController: AbortController;
+  chat: ChatRecord;
+  profile: ProfileRecord;
+  config: RuntimeConfig;
+  history: ChatMessage[];
+  memoriesBefore: MemoryRecord[];
+  profileFilesBefore: ProfileFileRecord[];
+  attachments: ResumePromptAttachment[];
+};
 
-  // A closed connection means the client stopped (or navigated away); stop
-  // generating instead of burning tokens for nobody.
-  response.on("close", () => {
-    abortController.abort();
-  });
-
-  const chatId = request.params.chatId;
-
-  if (typeof chatId !== "string" || chatId.length === 0) {
-    stream.sendError(ResponseCode.CHAT_NOT_FOUND, "chat not found");
-    stream.close();
-    return;
-  }
-
-  const message = readMessageText(request.body);
-
-  if (message.length === 0) {
-    stream.sendError(ResponseCode.INVALID_REQUEST, "message is required");
-    stream.close();
-    return;
-  }
-
-  const chat = await findChatRecord(chatId);
-
-  if (chat === undefined) {
-    stream.sendError(ResponseCode.CHAT_NOT_FOUND, "chat not found");
-    stream.close();
-    return;
-  }
-
-  const profile = await ensureCurrentProfile();
-  const config = await readRuntimeConfig();
-  const memoriesBefore = await readMemories(profile.id);
-  const historyBeforeSend = await readChatMessages(chat.id);
-  const profileFilesBefore: ProfileFileRecord[] = await readProfileFiles(
-    profile.id,
-  ).catch((error: unknown) => {
-    console.error("Failed to snapshot profile files", error);
-    return [];
-  });
-  const roundFileRecords = selectRoundFileAttachments(
+// Shared SSE loop for a fresh message and for regenerate: only which user
+// message the history ends with differs, the events and persistence are the
+// same.
+async function runAgentRound(input: AgentRoundInput): Promise<void> {
+  const {
+    stream,
+    abortController,
+    chat,
+    profile,
+    config,
+    history,
+    memoriesBefore,
     profileFilesBefore,
-    readFileIds(request.body),
-    !hasFileIdsField(request.body),
-    historyBeforeSend,
-  );
-  const attachments = await readRoundAttachments(
-    profile.id,
-    roundFileRecords.map((file) => file.id),
-  );
-  const userFiles = roundFileRecords.map(toChatFileAttachment);
+    attachments,
+  } = input;
   // Captured as constants so the usage closure keeps the narrowed types.
   const activeChatId = chat.id;
-
-  // Persist the user message before calling the model so a provider failure
-  // still leaves the question in the conversation. POST /api/chats already
-  // wrote the opening message, so skip that exact duplicate instead of showing
-  // the same bubble twice.
-  const lastMessage = historyBeforeSend.at(-1);
-  const openingMessageAlreadyStored =
-    historyBeforeSend.length === 1 &&
-    lastMessage !== undefined &&
-    lastMessage.role === "user" &&
-    lastMessage.content === message;
-
-  if (!openingMessageAlreadyStored) {
-    await appendChatMessage(activeChatId, "user", message, userFiles);
-  }
-
-  const history = await readChatMessages(chat.id);
 
   let replyText = "";
   let replyPersisted = false;
@@ -526,6 +482,163 @@ async function handleChatStream(
   }
 }
 
+async function handleChatStream(
+  request: Request,
+  response: Response,
+): Promise<void> {
+  const stream = createSseStream(response);
+  const abortController = new AbortController();
+
+  // A closed connection means the client stopped (or navigated away); stop
+  // generating instead of burning tokens for nobody.
+  response.on("close", () => {
+    abortController.abort();
+  });
+
+  const chatId = request.params.chatId;
+
+  if (typeof chatId !== "string" || chatId.length === 0) {
+    stream.sendError(ResponseCode.CHAT_NOT_FOUND, "chat not found");
+    stream.close();
+    return;
+  }
+
+  const message = readMessageText(request.body);
+
+  if (message.length === 0) {
+    stream.sendError(ResponseCode.INVALID_REQUEST, "message is required");
+    stream.close();
+    return;
+  }
+
+  const chat = await findChatRecord(chatId);
+
+  if (chat === undefined) {
+    stream.sendError(ResponseCode.CHAT_NOT_FOUND, "chat not found");
+    stream.close();
+    return;
+  }
+
+  const profile = await ensureCurrentProfile();
+  const config = await readRuntimeConfig();
+  const memoriesBefore = await readMemories(profile.id);
+  const historyBeforeSend = await readChatMessages(chat.id);
+  const profileFilesBefore: ProfileFileRecord[] = await readProfileFiles(
+    profile.id,
+  ).catch((error: unknown) => {
+    console.error("Failed to snapshot profile files", error);
+    return [];
+  });
+  const roundFileRecords = selectRoundFileAttachments(
+    profileFilesBefore,
+    readFileIds(request.body),
+    !hasFileIdsField(request.body),
+    historyBeforeSend,
+  );
+  const attachments = await readRoundAttachments(
+    profile.id,
+    roundFileRecords.map((file) => file.id),
+  );
+  const userFiles = roundFileRecords.map(toChatFileAttachment);
+
+  // Persist the user message before calling the model so a provider failure
+  // still leaves the question in the conversation. POST /api/chats already
+  // wrote the opening message, so skip that exact duplicate instead of showing
+  // the same bubble twice.
+  const lastMessage = historyBeforeSend.at(-1);
+  const openingMessageAlreadyStored =
+    historyBeforeSend.length === 1 &&
+    lastMessage !== undefined &&
+    lastMessage.role === "user" &&
+    lastMessage.content === message;
+
+  if (!openingMessageAlreadyStored) {
+    await appendChatMessage(chat.id, "user", message, userFiles);
+  }
+
+  const history = await readChatMessages(chat.id);
+
+  await runAgentRound({
+    stream,
+    abortController,
+    chat,
+    profile,
+    config,
+    history,
+    memoriesBefore,
+    profileFilesBefore,
+    attachments,
+  });
+}
+
+// POST /api/chats/:chatId/regenerate — drop the last assistant reply and run
+// the same SSE loop again from the last user message. Emits the exact same
+// events as /stream; the abandoned round does not keep a usage line.
+async function handleChatRegenerate(
+  request: Request,
+  response: Response,
+): Promise<void> {
+  const stream = createSseStream(response);
+  const abortController = new AbortController();
+
+  response.on("close", () => {
+    abortController.abort();
+  });
+
+  const chatId = request.params.chatId;
+
+  if (typeof chatId !== "string" || chatId.length === 0) {
+    stream.sendError(ResponseCode.CHAT_NOT_FOUND, "chat not found");
+    stream.close();
+    return;
+  }
+
+  const chat = await findChatRecord(chatId);
+
+  if (chat === undefined) {
+    stream.sendError(ResponseCode.CHAT_NOT_FOUND, "chat not found");
+    stream.close();
+    return;
+  }
+
+  const profile = await ensureCurrentProfile();
+  const config = await readRuntimeConfig();
+  const memoriesBefore = await readMemories(profile.id);
+  const userMessage = await prepareChatRegenerate(chat.id);
+
+  if (userMessage === undefined) {
+    stream.sendError(ResponseCode.INVALID_REQUEST, "nothing to regenerate");
+    stream.close();
+    return;
+  }
+
+  const profileFilesBefore: ProfileFileRecord[] = await readProfileFiles(
+    profile.id,
+  ).catch((error: unknown) => {
+    console.error("Failed to snapshot profile files", error);
+    return [];
+  });
+  // The user message already carries the attachments of its round, so the
+  // regenerated answer sees the same files the original round had.
+  const attachments = await readRoundAttachments(
+    profile.id,
+    (userMessage.files ?? []).map((file) => file.id),
+  );
+  const history = await readChatMessages(chat.id);
+
+  await runAgentRound({
+    stream,
+    abortController,
+    chat,
+    profile,
+    config,
+    history,
+    memoriesBefore,
+    profileFilesBefore,
+    attachments,
+  });
+}
+
 async function resolveChatId(
   request: Request,
   response: Response,
@@ -595,6 +708,13 @@ export function registerChatStreamRoutes(app: Express): void {
     void handleChatStream(request, response).catch((error: unknown) => {
       // Last resort: the response is already an SSE stream here.
       console.error("Chat stream route crashed", error);
+      response.end();
+    });
+  });
+
+  app.post(`${apiPrefix}/chats/:chatId/regenerate`, (request, response) => {
+    void handleChatRegenerate(request, response).catch((error: unknown) => {
+      console.error("Chat regenerate route crashed", error);
       response.end();
     });
   });
