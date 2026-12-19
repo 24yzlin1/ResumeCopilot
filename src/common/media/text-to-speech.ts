@@ -1,8 +1,14 @@
 // Text-to-speech playback through the browser speechSynthesis API.
 // The caller controls when playback starts and stops; language follows the config.
 
-export function speak(text: string, language = "zh-CN"): void {
+export function speak(
+  text: string,
+  language = "zh-CN",
+  onEnd?: () => void,
+): void {
   if (text.trim().length === 0 || typeof speechSynthesis === "undefined") {
+    onEnd?.();
+
     return;
   }
 
@@ -11,6 +17,11 @@ export function speak(text: string, language = "zh-CN"): void {
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = language;
   utterance.rate = 1;
+
+  if (onEnd !== undefined) {
+    utterance.onend = onEnd;
+    utterance.onerror = onEnd;
+  }
 
   speechSynthesis.speak(utterance);
 }

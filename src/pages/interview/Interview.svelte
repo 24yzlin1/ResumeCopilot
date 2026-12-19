@@ -3,35 +3,29 @@
   import { push } from "svelte-spa-router";
   import { toast } from "svelte-sonner";
 
-  import type { InterviewRecord, RunStatus } from "$shared/interview";
+  import type { InterviewRecord, InterviewScore } from "$shared/interview";
   import { listInterviews } from "@/common/api/interviews";
   import { resolveRequestError } from "@/common/errors";
   import * as Page from "@/common/components/page";
   import { Button } from "$lib/components/ui/button";
   import * as Empty from "$lib/components/ui/empty";
   import * as Item from "$lib/components/ui/item";
+  import { Skeleton } from "$lib/components/ui/skeleton";
 
   import InterviewCreateSheet from "./InterviewCreateSheet.svelte";
+  import InterviewRadar from "./InterviewRadar.svelte";
+
+  const skeletonCards = [0, 1, 2, 3];
+  const emptyScores: InterviewScore = {
+    logic: 0,
+    expression: 0,
+    roleMatch: 0,
+    star: 0,
+  };
 
   let sheetOpen = $state(false);
   let records = $state<InterviewRecord[]>([]);
   let loading = $state(true);
-
-  const statusLabel: Record<RunStatus, string> = {
-    idle: "未开始",
-    running: "进行中",
-    scoring: "评分中",
-    done: "已完成",
-    aborted: "已中止",
-  };
-
-  const statusDot: Record<RunStatus, string> = {
-    idle: "bg-muted-foreground/50",
-    running: "bg-primary",
-    scoring: "bg-primary/60",
-    done: "bg-primary",
-    aborted: "bg-destructive",
-  };
 
   function formatDate(value: string): string {
     return new Date(value).toLocaleString("zh-CN", {
@@ -71,9 +65,6 @@
 
 <Page.Root>
   <Page.Header>
-    {#snippet title()}
-      模拟面试
-    {/snippet}
     {#snippet actions()}
       <Button
         size="sm"
@@ -90,7 +81,39 @@
   <Page.Body>
     <Page.Container>
       {#if loading}
-        <p class={["text-sm", "text-muted-foreground"]}>正在加载面试记录…</p>
+        <!-- TODO: 恢复面试列表加载时的加载文字 -->
+        <div class={["grid", "gap-3", "sm:grid-cols-2"]}>
+          {#each skeletonCards as item (item)}
+            <Item.Root
+              variant="muted"
+              class={[
+                "flex",
+                "h-64",
+                "min-w-0",
+                "flex-col",
+                "items-stretch",
+                "overflow-hidden",
+              ]}
+            >
+              <Item.Content class={["min-w-0", "flex-1"]}>
+                <Skeleton class={["h-4", "w-28"]} />
+                <div
+                  class={[
+                    "flex",
+                    "min-h-0",
+                    "flex-1",
+                    "items-center",
+                    "justify-center",
+                    "py-1",
+                  ]}
+                >
+                  <Skeleton class={["aspect-[7/5]", "w-full", "max-w-60"]} />
+                </div>
+                <Skeleton class={["mt-auto", "h-3", "w-24"]} />
+              </Item.Content>
+            </Item.Root>
+          {/each}
+        </div>
       {:else if records.length === 0}
         <Empty.Root class={["border-none"]}>
           <Empty.Media variant="icon">
@@ -100,43 +123,64 @@
           <Empty.Description>点右上角「新建面试」开始演练</Empty.Description>
         </Empty.Root>
       {:else}
-        <Item.Group class={["gap-0"]}>
-          {#each records as record, index (record.id)}
-            {#if index > 0}
-              <Item.Separator class={["my-0"]} />
-            {/if}
+        <div class={["grid", "gap-3", "sm:grid-cols-2"]}>
+          {#each records as record (record.id)}
+            {@const score = getScore(record)}
             <Item.Root
-              size="sm"
+              variant="muted"
               role="button"
               tabindex={0}
-              class={["rounded-lg", "px-2", "py-2.5", "transition-colors", "hover:bg-muted/60", "focus-visible:bg-muted/60"]}
+              class={[
+                "flex",
+                "h-64",
+                "min-w-0",
+                "flex-col",
+                "items-stretch",
+                "overflow-hidden",
+                "cursor-pointer",
+                "text-left",
+                "transition-colors",
+                "hover:bg-muted",
+                "focus-visible:bg-muted",
+              ]}
               onclick={() => openInterview(record.id)}
               onkeydown={(event) => {
-                if (event.key === "Enter") {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
                   openInterview(record.id);
                 }
               }}
             >
-              <Item.Content>
-                <div class={["flex", "items-center", "justify-between", "gap-3"]}>
-                  <div class={["flex", "items-center", "gap-2"]}>
-                    <span class={["size-2", "shrink-0", "rounded-full", statusDot[record.status]]}></span>
-                    <Item.Title>{record.targetRole}</Item.Title>
-                  </div>
-                  {#if getScore(record) !== undefined}
-                    <span class={["shrink-0", "text-sm", "font-medium", "tabular-nums"]}>
-                      {getScore(record)} 分
-                    </span>
-                  {/if}
+              <Item.Content class={["min-w-0", "flex-1"]}>
+                <Item.Title class={["max-w-full"]}>
+                  {record.targetRole}
+                </Item.Title>
+                <div
+                  class={[
+                    "flex",
+                    "min-h-0",
+                    "flex-1",
+                    "items-center",
+                    "justify-center",
+                    "py-1",
+                  ]}
+                >
+                  <InterviewRadar
+                    scores={record.summary?.scores ?? emptyScores}
+                    class="h-full w-full"
+                    centerScore={score === undefined ? "--" : `${score}'`}
+                    label={`${record.targetRole} 能力雷达图`}
+                  />
                 </div>
-                <Item.Description class={["line-clamp-none"]}>
-                  {statusLabel[record.status]} · 第 {record.currentQuestionIndex +
-                    1}/{record.totalQuestions} 题 · {formatDate(record.createdAt)}
+                <Item.Description
+                  class={["mt-auto", "shrink-0", "text-xs", "font-mono"]}
+                >
+                  {formatDate(record.createdAt)}
                 </Item.Description>
               </Item.Content>
             </Item.Root>
           {/each}
-        </Item.Group>
+        </div>
       {/if}
     </Page.Container>
   </Page.Body>

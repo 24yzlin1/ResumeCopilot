@@ -130,7 +130,9 @@
         dragging ? "cursor-grabbing" : "cursor-grab",
       ]
     : ["absolute", "inset-0", "overflow-hidden", "rounded-2xl", "bg-muted"]}
-  style={compact ? `transform: translate(${offsetX}px, ${offsetY}px)` : undefined}
+  style={compact
+    ? `transform: translate(${offsetX}px, ${offsetY}px)`
+    : undefined}
   role="presentation"
   onpointerdown={handlePointerDown}
   onpointermove={handlePointerMove}

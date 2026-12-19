@@ -5,6 +5,7 @@
   import type { ProfileFileRecord } from "$shared/profile";
 
   import { Button } from "$lib/components/ui/button";
+  import { Spinner } from "$lib/components/ui/spinner";
   import { Textarea } from "$lib/components/ui/textarea";
 
   import FileCard from "@/common/components/FileCard.svelte";
@@ -25,12 +26,14 @@
     voiceMode = $bindable(false),
     sttText = "",
     streaming = false,
+    sending = false,
     onStop,
   }: {
     onSend: (message: string, files: ProfileFileRecord[]) => void;
     voiceMode?: boolean;
     sttText?: string;
     streaming?: boolean;
+    sending?: boolean;
     onStop?: () => void;
   } = $props();
 
@@ -42,7 +45,7 @@
   let appliedSttText = "";
 
   const uploading = $derived(entries.some((entry) => entry.phase !== "parsed"));
-  const canSend = $derived(message.trim().length > 0 && !uploading);
+  const canSend = $derived(message.trim().length > 0 && !uploading && !sending);
 
   // Apply each new STT value once. E decides whether sttText is a delta or a
   // full transcript; this guard only skips repeated identical values.
@@ -100,7 +103,7 @@
   }
 
   function send(): void {
-    if (streaming || !canSend) {
+    if (streaming || sending || !canSend) {
       return;
     }
 
@@ -183,12 +186,16 @@
       {:else}
         <Button
           size="icon"
-          aria-label="发送"
-          title="发送"
+          aria-label={sending ? "发送中" : "发送"}
+          title={sending ? "发送中" : "发送"}
           disabled={!canSend}
           onclick={send}
         >
-          <RiSendPlane2Line />
+          {#if sending}
+            <Spinner />
+          {:else}
+            <RiSendPlane2Line />
+          {/if}
         </Button>
       {/if}
     </div>

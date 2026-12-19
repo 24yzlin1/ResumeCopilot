@@ -496,16 +496,18 @@
                   </div>
                 {/if}
                 {#if entry.role === "assistant" && index === messages.length - 1 && pendingReply === null}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-label="重新生成回复"
-                    title="重新生成回复"
-                    onclick={handleRegenerate}
-                  >
-                    <RiRefreshLine class="size-4" />
-                    重新生成
-                  </Button>
+                  <div class={["flex", "justify-start"]}>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      aria-label="重新生成回复"
+                      title="重新生成回复"
+                      onclick={handleRegenerate}
+                    >
+                      <RiRefreshLine class="size-4" />
+                      重新生成
+                    </Button>
+                  </div>
                 {/if}
               </Message.Content>
             </Message.Root>

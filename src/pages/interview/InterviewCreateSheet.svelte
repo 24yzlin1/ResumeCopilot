@@ -10,6 +10,7 @@
   import { Input } from "$lib/components/ui/input";
   import * as Select from "$lib/components/ui/select";
   import * as Sheet from "$lib/components/ui/sheet";
+  import { Spinner } from "$lib/components/ui/spinner";
   import { Textarea } from "$lib/components/ui/textarea";
 
   let {
@@ -48,7 +49,8 @@
       targetRole: targetRole.trim(),
       totalQuestions,
       difficulty: difficulty.length > 0 ? difficulty : undefined,
-      jobDescription: jobDescription.trim().length > 0 ? jobDescription.trim() : undefined,
+      jobDescription:
+        jobDescription.trim().length > 0 ? jobDescription.trim() : undefined,
     };
 
     submitting = true;
@@ -115,8 +117,15 @@
     </div>
 
     <Sheet.Footer>
-      <Button class={["w-full"]} disabled={!canCreate} onclick={() => void create()}>
-        {submitting ? "正在创建…" : "创建"}
+      <Button
+        class={["w-full"]}
+        disabled={!canCreate}
+        onclick={() => void create()}
+      >
+        {#if submitting}
+          <Spinner />
+        {/if}
+        创建
       </Button>
     </Sheet.Footer>
   </Sheet.Content>

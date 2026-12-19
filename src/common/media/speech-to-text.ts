@@ -63,7 +63,10 @@ interface RecognitionWindow extends Window {
 function resolveConstructor(): RecognitionConstructor | undefined {
   const recognitionWindow = window as RecognitionWindow;
 
-  return recognitionWindow.SpeechRecognition ?? recognitionWindow.webkitSpeechRecognition;
+  return (
+    recognitionWindow.SpeechRecognition ??
+    recognitionWindow.webkitSpeechRecognition
+  );
 }
 
 function describeError(code: string): string {
@@ -128,7 +131,10 @@ export function createSpeechRecognizer(
         }
 
         emittedCount = index + 1;
-        options.onTranscript({ transcript: alternative.transcript, isFinal: true });
+        options.onTranscript({
+          transcript: alternative.transcript,
+          isFinal: true,
+        });
       }
     };
 

@@ -13,6 +13,7 @@
   import { resolveRequestError } from "@/common/errors";
   import * as Avatar from "$lib/components/ui/avatar";
   import { Button } from "$lib/components/ui/button";
+  import * as Item from "$lib/components/ui/item";
   import { Skeleton } from "$lib/components/ui/skeleton";
   import * as Trace from "$lib/components/ui/trace";
 
@@ -211,7 +212,7 @@
   <Panel.Root>
     <Panel.Content>
       <div class={["flex", "flex-wrap", "items-center", "gap-6"]}>
-        <div class={["flex", "items-center", "gap-4"]}>
+        <div class={["flex", "items-center", "gap-4", "py-4"]}>
           <Avatar.Root class="size-12">
             <Avatar.Fallback>{avatarLetter}</Avatar.Fallback>
           </Avatar.Root>
@@ -224,29 +225,15 @@
             {/if}
           </div>
         </div>
-
-        {#if customFields.length > 0}
-          <dl
-            class={[
-              "ml-auto",
-              "flex",
-              "flex-wrap",
-              "items-start",
-              "gap-x-6",
-              "gap-y-3",
-            ]}
-          >
-            {#each customFields as field, index (index)}
-              <div class={["flex", "flex-col", "gap-0.5"]}>
-                <dt class={["text-muted-foreground", "text-xs"]}>
-                  {field.label}
-                </dt>
-                <dd class={["text-sm"]}>{field.value}</dd>
-              </div>
-            {/each}
-          </dl>
-        {/if}
       </div>
+      {#each customFields as field, index (index)}
+        <Item.Root class={["px-0", "py-2"]}>
+          <Item.Content>
+            <Item.Title>{field.label}</Item.Title>
+            <Item.Description>{field.value}</Item.Description>
+          </Item.Content>
+        </Item.Root>
+      {/each}
     </Panel.Content>
   </Panel.Root>
 

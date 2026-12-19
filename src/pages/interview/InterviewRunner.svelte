@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { RiRobot2Line } from "remixicon-svelte";
+  import { RiPauseLine, RiPlayLine, RiRobot2Line } from "remixicon-svelte";
 
   import type { InterviewRecord } from "$shared/interview";
   import { profileStore } from "@/common/stores/profile.svelte";
   import * as Avatar from "$lib/components/ui/avatar";
   import * as Bubble from "$lib/components/ui/bubble";
+  import { Button } from "$lib/components/ui/button";
   import * as Message from "$lib/components/ui/message";
 
   import InterviewCamera from "./InterviewCamera.svelte";
@@ -19,9 +20,15 @@
   const {
     record = null,
     pendingAnswer = null,
+    cameraFloating = false,
+    playingQuestion = null,
+    onPlayQuestion,
   }: {
     record?: InterviewRecord | null;
     pendingAnswer?: string | null;
+    cameraFloating?: boolean;
+    playingQuestion?: string | null;
+    onPlayQuestion?: (question: string) => void;
   } = $props();
 
   const displayName = $derived(profileStore.profile?.name.trim() || "用户");
@@ -68,8 +75,6 @@
   });
 
   let bottomAnchor = $state<HTMLDivElement | null>(null);
-  let cameraSlot = $state<HTMLDivElement | null>(null);
-  let compactCamera = $state(false);
 
   $effect(() => {
     // Depend on the whole list so new messages and pending-state swaps both scroll.
@@ -77,41 +82,24 @@
     void currentMessages;
     bottomAnchor?.scrollIntoView({ block: "end", behavior: "smooth" });
   });
-
-  $effect(() => {
-    const slot = cameraSlot;
-
-    if (slot === null) {
-      return;
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0];
-
-        if (entry === undefined) {
-          return;
-        }
-
-        // Only shrink when the camera scrolls above the viewport, never below it.
-        compactCamera = !entry.isIntersecting && entry.boundingClientRect.top < 0;
-      },
-      { threshold: 0 },
-    );
-    observer.observe(slot);
-
-    return () => observer.disconnect();
-  });
 </script>
 
 <div class={["flex", "flex-col", "gap-6"]}>
-  <!-- The slot keeps its height so shrinking the camera never shifts the message flow. -->
-  <div bind:this={cameraSlot} class={["relative", "w-full", "aspect-video"]}>
-    <InterviewCamera compact={compactCamera} />
+  <!-- Sticky keeps the camera pinned while messages scroll; floating takes it out of flow. -->
+  <div
+    class={cameraFloating
+      ? ["h-0"]
+      : ["sticky", "top-0", "z-20", "-mx-6", "bg-background", "px-6", "py-3"]}
+  >
+    <div class={cameraFloating ? "" : ["relative", "aspect-video"]}>
+      <InterviewCamera compact={cameraFloating} />
+    </div>
   </div>
 
   <Message.Group class={["flex", "flex-col", "gap-4"]}>
     {#each messages as message (message.id)}
+      {@const isPlaying =
+        message.role === "assistant" && playingQuestion === message.content}
       <Message.Root align={message.role === "user" ? "end" : "start"}>
         <Message.Avatar>
           {#if message.role === "user"}
@@ -133,11 +121,27 @@
           >
             <Bubble.Content class={["whitespace-pre-wrap"]}>
               {message.content}
-              {#if message.pending}
-                <span class={["ml-2", "text-xs", "opacity-70"]}>发送中…</span>
-              {/if}
             </Bubble.Content>
           </Bubble.Root>
+          {#if message.role === "assistant"}
+            <div class={["flex", "justify-start"]}>
+              <Button
+                variant="ghost"
+                size="xs"
+                aria-label={isPlaying ? "停止播放" : "播放题目"}
+                title={isPlaying ? "停止播放" : "播放题目"}
+                onclick={() => onPlayQuestion?.(message.content)}
+              >
+                {#if isPlaying}
+                  <RiPauseLine class="size-4" />
+                  停止播放
+                {:else}
+                  <RiPlayLine class="size-4" />
+                  播放题目
+                {/if}
+              </Button>
+            </div>
+          {/if}
         </Message.Content>
       </Message.Root>
     {/each}
