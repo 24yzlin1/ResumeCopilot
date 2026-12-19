@@ -7,25 +7,60 @@ import express, {
 } from "express";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import type { Server } from "node:http";
 import { join } from "node:path";
-import { createServer as createViteServer, type ViteDevServer } from "vite";
+import type { ViteDevServer } from "vite";
 import { readRuntimeConfig } from "./config-store.js";
 import {
   createApiNotFoundHandler,
   createErrorHandler,
 } from "./error-handling.js";
 import { mastra } from "./mastra/index.js";
+import { resolveDataDir } from "./resolve-data-dir.js";
 import { registerApiRoutes } from "./routes/index.js";
-
-// Local development may override provider settings through .env.
-if (existsSync(".env")) {
-  process.loadEnvFile(".env");
-}
 
 const apiPrefix = "/api";
 const agentPrefix = "/api/agent";
 const maxPortAttempts = 10;
-const isProduction = process.env.NODE_ENV === "production";
+const listenHost = "127.0.0.1";
+
+export interface RunningServer {
+  port: number;
+  close: () => Promise<void>;
+}
+
+function loadEnvironmentFiles(): void {
+  const candidates = [
+    process.env.RESUME_COPILOT_ENV_FILE,
+    join(resolveDataDir(), ".env"),
+    join(process.cwd(), ".env"),
+  ];
+  const loaded = new Set<string>();
+
+  for (const candidate of candidates) {
+    if (candidate === undefined || candidate.trim().length === 0) {
+      continue;
+    }
+
+    if (loaded.has(candidate)) {
+      continue;
+    }
+
+    loaded.add(candidate);
+
+    if (existsSync(candidate)) {
+      process.loadEnvFile(candidate);
+    }
+  }
+}
+
+function resolveDistDir(): string {
+  const override = process.env.RESUME_COPILOT_DIST_DIR?.trim();
+
+  return override !== undefined && override.length > 0
+    ? override
+    : join(process.cwd(), "dist");
+}
 
 function isErrorWithCode(error: unknown, code: string): boolean {
   if (typeof error !== "object" || error === null || !("code" in error)) {
@@ -59,7 +94,7 @@ function createSpaFallbackHandler(
       }
 
       response.sendFile(
-        join(process.cwd(), "dist", "index.html"),
+        join(resolveDistDir(), "index.html"),
         (error?: Error) => {
           if (error !== undefined) {
             next(error);
@@ -78,6 +113,7 @@ function createSpaFallbackHandler(
 }
 
 export async function createApp(): Promise<Express> {
+  const isProduction = process.env.NODE_ENV === "production";
   const app = express();
 
   // Registration order is fixed: JSON parser, then Mastra, then business API
@@ -94,8 +130,9 @@ export async function createApp(): Promise<Express> {
   let viteDevServer: ViteDevServer | undefined;
 
   if (isProduction) {
-    app.use(express.static(join(process.cwd(), "dist")));
+    app.use(express.static(resolveDistDir()));
   } else {
+    const { createServer: createViteServer } = await import("vite");
     viteDevServer = await createViteServer({
       server: { middlewareMode: true },
       appType: "custom",
@@ -109,12 +146,16 @@ export async function createApp(): Promise<Express> {
   return app;
 }
 
-function listenOnPort(app: Express, port: number): Promise<number> {
+function listenOnPort(
+  app: Express,
+  port: number,
+  host: string,
+): Promise<{ port: number; server: Server }> {
   return new Promise((resolve, reject) => {
-    const httpServer = app.listen(port);
+    const httpServer = app.listen(port, host);
 
     httpServer.once("listening", () => {
-      resolve(port);
+      resolve({ port, server: httpServer });
     });
 
     httpServer.once("error", (error: NodeJS.ErrnoException) => {
@@ -126,12 +167,13 @@ function listenOnPort(app: Express, port: number): Promise<number> {
 async function listenWithFallback(
   app: Express,
   startPort: number,
-): Promise<number> {
+  host: string,
+): Promise<{ port: number; server: Server }> {
   for (let attempt = 0; attempt < maxPortAttempts; attempt += 1) {
     const candidatePort = startPort + attempt;
 
     try {
-      return await listenOnPort(app, candidatePort);
+      return await listenOnPort(app, candidatePort, host);
     } catch (error) {
       if (!isErrorWithCode(error, "EADDRINUSE")) {
         throw error;
@@ -144,15 +186,31 @@ async function listenWithFallback(
   );
 }
 
-export async function startServer(): Promise<void> {
+export async function startServer(): Promise<RunningServer> {
+  loadEnvironmentFiles();
   const config = await readRuntimeConfig();
   const app = await createApp();
-  const port = await listenWithFallback(app, config.port);
+  const { port, server } = await listenWithFallback(
+    app,
+    config.port,
+    listenHost,
+  );
 
-  console.log(`Server running at http://localhost:${port}`);
+  console.log(`Server running at http://${listenHost}:${port}`);
+
+  return {
+    port,
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      }),
+  };
 }
 
-startServer().catch((error: unknown) => {
-  console.error("Failed to start server", error);
-  process.exitCode = 1;
-});
+if (process.env.RESUME_COPILOT_EMBEDDED !== "1") {
+  startServer().catch((error: unknown) => {
+    console.error("Failed to start server", error);
+    process.exitCode = 1;
+  });
+}

@@ -16,6 +16,7 @@ export const endpoints = {
     `/profile/files/${encodePathSegment(fileId)}/download`,
   profileUploads: () => "/profile/uploads",
   interviews: () => "/interviews",
+  interviewRecommend: () => "/interviews/recommend",
   interview: (interviewId: string) =>
     `/interviews/${encodePathSegment(interviewId)}`,
   interviewAnswers: (interviewId: string) =>

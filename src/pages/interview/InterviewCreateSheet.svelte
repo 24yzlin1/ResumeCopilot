@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { RiSparklingLine } from "remixicon-svelte";
   import { push } from "svelte-spa-router";
   import { toast } from "svelte-sonner";
 
   import type { CreateInterviewInput } from "$shared/interview";
-  import { createInterview } from "@/common/api/interviews";
+  import { createInterview, recommendInterview } from "@/common/api/interviews";
   import { resolveRequestError } from "@/common/errors";
   import { Button } from "$lib/components/ui/button";
   import * as Field from "$lib/components/ui/field";
@@ -26,19 +27,56 @@
   let difficulty = $state("");
   let jobDescription = $state("");
   let submitting = $state(false);
+  let recommending = $state(false);
+  let requestToken = 0;
 
-  const canCreate = $derived(targetRole.trim().length > 0 && !submitting);
+  const formDisabled = $derived(recommending || submitting);
+  const canCreate = $derived(
+    targetRole.trim().length > 0 && !submitting && !recommending,
+  );
 
   $effect(() => {
     if (!open) {
       return;
     }
 
+    requestToken += 1;
+    recommending = false;
     targetRole = "";
     totalQuestions = 5;
     difficulty = "";
     jobDescription = "";
   });
+
+  async function recommend(): Promise<void> {
+    if (recommending || submitting) {
+      return;
+    }
+
+    const token = ++requestToken;
+    recommending = true;
+
+    try {
+      const suggestion = await recommendInterview();
+
+      if (token !== requestToken || !open) {
+        return;
+      }
+
+      targetRole = suggestion.targetRole;
+      totalQuestions = suggestion.totalQuestions;
+      difficulty = suggestion.difficulty;
+      jobDescription = suggestion.jobDescription;
+    } catch (error) {
+      if (token === requestToken && open) {
+        toast.error(resolveRequestError(error));
+      }
+    } finally {
+      if (token === requestToken) {
+        recommending = false;
+      }
+    }
+  }
 
   async function create(): Promise<void> {
     if (!canCreate) {
@@ -79,7 +117,11 @@
       <Field.Group>
         <Field.Field>
           <Field.Label for="interview-target-role">目标岗位</Field.Label>
-          <Input id="interview-target-role" bind:value={targetRole} />
+          <Input
+            id="interview-target-role"
+            disabled={formDisabled}
+            bind:value={targetRole}
+          />
         </Field.Field>
         <Field.Field>
           <Field.Label for="interview-total-questions">题目数量</Field.Label>
@@ -88,12 +130,17 @@
             type="number"
             min={1}
             max={50}
+            disabled={formDisabled}
             bind:value={totalQuestions}
           />
         </Field.Field>
         <Field.Field>
           <Field.Label for="interview-difficulty">难度</Field.Label>
-          <Select.Root type="single" bind:value={difficulty}>
+          <Select.Root
+            type="single"
+            disabled={formDisabled}
+            bind:value={difficulty}
+          >
             <Select.Trigger id="interview-difficulty" class={["w-full"]}>
               <Select.Value placeholder="选择难度" />
             </Select.Trigger>
@@ -110,22 +157,36 @@
           <Field.Label for="interview-job-description">岗位描述</Field.Label>
           <Textarea
             id="interview-job-description"
+            disabled={formDisabled}
             bind:value={jobDescription}
           />
         </Field.Field>
       </Field.Group>
     </div>
 
-    <Sheet.Footer>
+    <Sheet.Footer class={["flex-row"]}>
       <Button
-        class={["w-full"]}
+        variant="secondary"
+        class={["flex-1"]}
+        disabled={recommending || submitting}
+        onclick={() => void recommend()}
+      >
+        {#if recommending}
+          <Spinner />
+        {:else}
+          <RiSparklingLine class="size-4" />
+        {/if}
+        智能推荐
+      </Button>
+      <Button
+        class={["flex-1"]}
         disabled={!canCreate}
         onclick={() => void create()}
       >
         {#if submitting}
           <Spinner />
         {/if}
-        创建
+        立即开始
       </Button>
     </Sheet.Footer>
   </Sheet.Content>

@@ -27,6 +27,8 @@
     sttText = "",
     streaming = false,
     sending = false,
+    placeholder = "输入消息…",
+    allowAttachments = true,
     onStop,
   }: {
     onSend: (message: string, files: ProfileFileRecord[]) => void;
@@ -34,6 +36,8 @@
     sttText?: string;
     streaming?: boolean;
     sending?: boolean;
+    placeholder?: string;
+    allowAttachments?: boolean;
     onStop?: () => void;
   } = $props();
 
@@ -44,7 +48,9 @@
   // Plain variable, not $state, so the effect does not depend on it.
   let appliedSttText = "";
 
-  const uploading = $derived(entries.some((entry) => entry.phase !== "parsed"));
+  const uploading = $derived(
+    allowAttachments && entries.some((entry) => entry.phase !== "parsed"),
+  );
   const canSend = $derived(message.trim().length > 0 && !uploading && !sending);
 
   // Apply each new STT value once. E decides whether sttText is a delta or a
@@ -107,11 +113,13 @@
       return;
     }
 
-    const files = entries.flatMap((entry) =>
-      entry.phase === "parsed" && entry.record !== undefined
-        ? [entry.record]
-        : [],
-    );
+    const files = allowAttachments
+      ? entries.flatMap((entry) =>
+          entry.phase === "parsed" && entry.record !== undefined
+            ? [entry.record]
+            : [],
+        )
+      : [];
 
     onSend(message.trim(), files);
     message = "";
@@ -137,7 +145,7 @@
   ]}
 >
   <div class={["mx-auto", "flex", "w-full", "max-w-2xl", "flex-col", "gap-2"]}>
-    {#if entries.length > 0}
+    {#if allowAttachments && entries.length > 0}
       <div class={["flex", "flex-wrap", "gap-2", "px-6"]}>
         {#each entries as entry (entry.key)}
           <FileCard
@@ -151,25 +159,27 @@
     {/if}
 
     <div class={["flex", "items-center", "gap-2", "px-6"]}>
-      <input
-        bind:this={fileInput}
-        class={["hidden"]}
-        type="file"
-        multiple
-        onchange={addFiles}
-      />
-      <Button
-        variant="secondary"
-        size="icon"
-        aria-label="添加附件"
-        title="添加附件"
-        onclick={() => fileInput?.click()}
-      >
-        <RiAddLine />
-      </Button>
+      {#if allowAttachments}
+        <input
+          bind:this={fileInput}
+          class={["hidden"]}
+          type="file"
+          multiple
+          onchange={addFiles}
+        />
+        <Button
+          variant="secondary"
+          size="icon"
+          aria-label="添加附件"
+          title="添加附件"
+          onclick={() => fileInput?.click()}
+        >
+          <RiAddLine />
+        </Button>
+      {/if}
       <Textarea
         class={["min-h-9"]}
-        placeholder="发消息或创建任务，/ 调用指令，@ 文件或对话"
+        {placeholder}
         bind:value={message}
         rows={1}
         onkeydown={handleKeydown}

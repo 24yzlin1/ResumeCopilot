@@ -491,5 +491,7 @@
     bind:voiceMode
     {sttText}
     sending={submitting}
+    placeholder="输入你的回答…"
+    allowAttachments={false}
   />
 {/if}

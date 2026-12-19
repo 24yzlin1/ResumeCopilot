@@ -1,11 +1,24 @@
-import type { CreateInterviewInput, InterviewRecord } from "$shared/interview";
-export type { CreateInterviewInput } from "$shared/interview";
+import type {
+  CreateInterviewInput,
+  InterviewRecommendation,
+  InterviewRecord,
+} from "$shared/interview";
+export type {
+  CreateInterviewInput,
+  InterviewRecommendation,
+} from "$shared/interview";
 
 import { endpoints } from "./endpoints";
 import { request } from "./rest-client";
 
 export async function listInterviews(): Promise<InterviewRecord[]> {
   return request<InterviewRecord[]>(endpoints.interviews());
+}
+
+export async function recommendInterview(): Promise<InterviewRecommendation> {
+  return request<InterviewRecommendation>(endpoints.interviewRecommend(), {
+    method: "POST",
+  });
 }
 
 export async function createInterview(

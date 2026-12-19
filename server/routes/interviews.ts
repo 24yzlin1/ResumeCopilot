@@ -5,16 +5,20 @@ import {
   interviewAnswerInputSchema,
   interviewEvaluationSchema,
   interviewQuestionSchema,
+  interviewRecommendationSchema,
   interviewSummarySchema,
+  type InterviewRecommendation,
   type InterviewRecord,
   type InterviewStep,
 } from "../../shared/interview.js";
 import { ResponseCode } from "../../shared/response.js";
 import { ApiError } from "../api-error.js";
 import { readInterviews, saveInterview } from "../interview-store.js";
+import { readMemories } from "../memory-store.js";
 import { ensureCurrentProfile } from "../profile-store.js";
 import { sendSuccess } from "../response.js";
 import { mastra } from "../mastra/index.js";
+import { readResumeSource } from "../mastra/tools/resume-source.js";
 import type { InterviewWorkflowInput } from "../mastra/workflows/interview-workflow.js";
 
 const apiPrefix = "/api";
@@ -130,6 +134,40 @@ async function completeInterview(
   };
 }
 
+async function recommendInterviewOptions(): Promise<InterviewRecommendation> {
+  const profile = await ensureCurrentProfile();
+  const memories = await readMemories(profile.id);
+  const resume = await readResumeSource(profile.id, {
+    maxCharacters: 4000,
+  }).catch(() => undefined);
+  const result = await runEngine({
+    action: "recommend",
+    interviewId: "recommendation",
+    targetRole: profile.targetRole,
+    profileContext: JSON.stringify({
+      profile: {
+        name: profile.name,
+        targetRole: profile.targetRole,
+        resumeVersion: profile.resumeVersion,
+        customFields: profile.customFields ?? [],
+      },
+      memories: memories.slice(0, 20).map((memory) => ({
+        label: memory.label,
+        content: memory.content,
+      })),
+      resumeText: resume?.text ?? "",
+    }),
+  });
+  const parsed = interviewRecommendationSchema.safeParse(result.recommendation);
+  if (!parsed.success) {
+    throw new ApiError(
+      ResponseCode.INTERNAL_ERROR,
+      "invalid interview recommendation",
+    );
+  }
+  return parsed.data;
+}
+
 export function registerInterviewRoutes(app: Express): void {
   app.get(`${apiPrefix}/interviews`, async (_request, response) => {
     const profile = await ensureCurrentProfile();
@@ -137,6 +175,10 @@ export function registerInterviewRoutes(app: Express): void {
       .filter((item) => item.profileId === profile.id)
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
     sendSuccess(response, interviews);
+  });
+
+  app.post(`${apiPrefix}/interviews/recommend`, async (_request, response) => {
+    sendSuccess(response, await recommendInterviewOptions());
   });
 
   app.post(`${apiPrefix}/interviews`, async (request, response) => {

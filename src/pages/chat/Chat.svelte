@@ -530,6 +530,7 @@
       onSend={handleSend}
       streaming={pendingReply !== null}
       onStop={stopStream}
+      placeholder="发消息，和助手聊聊简历与岗位"
     />
   {/if}
 </Page.Root>

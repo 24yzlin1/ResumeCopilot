@@ -1,20 +1,56 @@
 {
   "name": "resume-copilot",
   "version": "0.1.0",
+  "author": "",
+  "description": "",
   "private": true,
   "type": "module",
+  "main": "dist-electron/main.cjs",
   "engines": {
     "node": ">=22.13.0"
   },
   "scripts": {
     "dev": "tsx watch server/index.ts",
     "start": "tsx server/index.ts",
+    "start:prod": "node dist-server/index.cjs",
     "build": "vite build",
+    "build:web": "vite build",
+    "build:server": "esbuild server/index.ts --bundle --platform=node --format=cjs --packages=external --target=node22 --outfile=dist-server/index.cjs --sourcemap",
+    "build:electron": "esbuild electron/main.ts --bundle --platform=node --format=cjs --packages=external --target=node22 --outfile=dist-electron/main.cjs --sourcemap",
+    "build:all": "npm run build:web && npm run build:server && npm run build:electron",
+    "electron:start": "npm run build:all && electron .",
+    "dist": "npm run build:all && electron-builder --win portable",
+    "dist:nsis": "npm run build:all && electron-builder --win nsis",
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json && tsc -p tsconfig.server.json",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
+  },
+  "build": {
+    "appId": "com.resumecopilot.app",
+    "productName": "ResumeCopilot",
+    "copyright": "",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-server/**/*",
+      "dist-electron/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "npmRebuild": false,
+    "portable": {
+      "artifactName": "ResumeCopilot-${version}-portable.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "ResumeCopilot-${version}-setup.${ext}"
+    }
   },
   "dependencies": {
     "@mastra/core": "^1.87.0",
@@ -41,7 +77,10 @@
     "@types/node": "^26.6.11",
     "bits-ui": "^2.24.0",
     "cn": "^0.5.2",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "embla-carousel-svelte": "^8.6.0",
+    "esbuild": "^0.28.2",
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.9",
     "eslint-plugin-svelte": "^3.24.1",

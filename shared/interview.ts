@@ -61,6 +61,12 @@ export const interviewRecordSchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
 });
+export const interviewRecommendationSchema = z.object({
+  targetRole: nonemptyText.max(200),
+  totalQuestions: z.number().int().min(1).max(50),
+  difficulty: z.enum(["简单", "中等", "困难"]),
+  jobDescription: nonemptyText.max(20000),
+});
 export const createInterviewInputSchema = z.object({
   targetRole: nonemptyText.max(200),
   totalQuestions: z.number().int().min(1).max(50).optional(),
@@ -78,4 +84,7 @@ export type InterviewStepStatus = z.infer<typeof interviewStepStatusSchema>;
 export type InterviewStep = z.infer<typeof interviewStepSchema>;
 export type InterviewSummary = z.infer<typeof interviewSummarySchema>;
 export type InterviewRecord = z.infer<typeof interviewRecordSchema>;
+export type InterviewRecommendation = z.infer<
+  typeof interviewRecommendationSchema
+>;
 export type CreateInterviewInput = z.infer<typeof createInterviewInputSchema>;
