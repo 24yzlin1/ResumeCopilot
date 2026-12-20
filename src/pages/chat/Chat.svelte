@@ -1,6 +1,6 @@
 ﻿<script lang="ts">
   import { tick } from "svelte";
-  import { RiRefreshLine, RiRobot2Line } from "remixicon-svelte";
+  import { RiChatOffLine, RiRefreshLine, RiRobot2Line } from "remixicon-svelte";
   import { push, router } from "svelte-spa-router";
   import { toast } from "svelte-sonner";
 
@@ -23,6 +23,7 @@
   import * as Avatar from "$lib/components/ui/avatar";
   import * as Bubble from "$lib/components/ui/bubble";
   import { Button } from "$lib/components/ui/button";
+  import * as Empty from "$lib/components/ui/empty";
   import * as Message from "$lib/components/ui/message";
   import * as Tabs from "$lib/components/ui/tabs";
 
@@ -48,6 +49,7 @@
 
   let messages = $state<ChatMessage[]>([]);
   let pendingReply = $state<PendingReplyState | null>(null);
+  let loadError = $state<string | null>(null);
   let messagesViewport = $state<HTMLElement | null>(null);
   let abortController: AbortController | undefined;
   let loadedChatId: string | undefined;
@@ -68,7 +70,9 @@
     return "chat";
   });
 
-  // Only reload when the conversation itself changes, never mid-stream.
+  // Reload when the conversation itself changes. Leaving a conversation mid
+  // stream aborts its request and drops its pending reply so old output can
+  // never land in the next conversation's view.
   $effect(() => {
     const currentChatId = chatId;
     if (currentChatId === loadedChatId) {
@@ -76,8 +80,13 @@
     }
     loadedChatId = currentChatId;
 
+    abortController?.abort();
+    abortController = undefined;
+    pendingReply = null;
+    loadError = null;
+    messages = [];
+
     if (currentChatId === undefined) {
-      messages = [];
       return;
     }
 
@@ -89,6 +98,7 @@
         }
 
         messages = chat.messages;
+        loadError = null;
         void scrollToBottom();
 
         const pending = conversations.pendingSend;
@@ -97,9 +107,10 @@
           void runStream(currentChatId, pending.message, pending.fileIds);
         }
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (active) {
           messages = [];
+          loadError = resolveRequestError(error);
         }
       });
 
@@ -211,9 +222,18 @@
     pendingReply = null;
   }
 
-  function applyEvent(event: ChatStreamEvent): void {
-    // Ignore trailing frames after the user stopped or a new stream began.
-    if (abortController === undefined || abortController.signal.aborted) {
+  function applyEvent(
+    event: ChatStreamEvent,
+    controller: AbortController,
+    targetChatId: string,
+  ): void {
+    // Ignore frames from a stream that was stopped, superseded, or belongs to
+    // a conversation that is no longer on screen.
+    if (
+      abortController !== controller ||
+      controller.signal.aborted ||
+      loadedChatId !== targetChatId
+    ) {
       return;
     }
 
@@ -307,20 +327,24 @@
       startedAt: Date.now(),
     };
 
+    const onEvent = (event: ChatStreamEvent): void => {
+      applyEvent(event, controller, targetChatId);
+    };
+
     try {
       await streamChatReply({
         chatId: targetChatId,
         message,
         fileIds,
         signal: controller.signal,
-        onEvent: applyEvent,
+        onEvent,
       });
 
-      if (pendingReply !== null) {
+      if (abortController === controller && pendingReply !== null) {
         finalizePendingReply();
       }
     } catch (error) {
-      if (!controller.signal.aborted) {
+      if (abortController === controller && !controller.signal.aborted) {
         toast.error(resolveRequestError(error));
         finalizePendingReply();
       }
@@ -339,6 +363,7 @@
       return;
     }
 
+    const targetChatId = chatId;
     const last = messages.at(-1);
     if (last === undefined || last.role !== "assistant") {
       return;
@@ -357,18 +382,22 @@
       startedAt: Date.now(),
     };
 
+    const onEvent = (event: ChatStreamEvent): void => {
+      applyEvent(event, controller, targetChatId);
+    };
+
     try {
       await regenerateChatReply({
-        chatId,
+        chatId: targetChatId,
         signal: controller.signal,
-        onEvent: applyEvent,
+        onEvent,
       });
 
-      if (pendingReply !== null) {
+      if (abortController === controller && pendingReply !== null) {
         finalizePendingReply();
       }
     } catch (error) {
-      if (!controller.signal.aborted) {
+      if (abortController === controller && !controller.signal.aborted) {
         toast.error(resolveRequestError(error));
         finalizePendingReply();
       }
@@ -414,7 +443,7 @@
 </script>
 
 <Page.Root>
-  {#if chatId !== undefined}
+  {#if chatId !== undefined && loadError === null}
     <Page.Header>
       {#snippet title()}
         <Tabs.Root value={activeTab} onValueChange={handleTabChange}>
@@ -435,6 +464,27 @@
         <p class={["text-muted-foreground", "text-sm"]}>
           {displayName}，{greeting}。今天想从哪份简历开始？先把目标岗位聊清楚，剩下的慢慢来。
         </p>
+      </Page.Container>
+    {:else if loadError !== null}
+      <Page.Container class={["justify-center", "py-16"]}>
+        <Empty.Root class={["border-none"]}>
+          <Empty.Media variant="icon">
+            <RiChatOffLine class="size-5" />
+          </Empty.Media>
+          <Empty.Title>{loadError}</Empty.Title>
+          <Empty.Description>
+            请检查链接是否正确，或返回首页重新开始一段对话。
+          </Empty.Description>
+          <Empty.Content>
+            <Button
+              variant="outline"
+              size="sm"
+              onclick={() => void push("/")}
+            >
+              返回首页
+            </Button>
+          </Empty.Content>
+        </Empty.Root>
       </Page.Container>
     {:else if activeTab === "trace"}
       <Page.Container>
@@ -525,7 +575,7 @@
     {/if}
   </Page.Body>
 
-  {#if chatId === undefined || activeTab === "chat"}
+  {#if chatId === undefined || (loadError === null && activeTab === "chat")}
     <Composer
       onSend={handleSend}
       streaming={pendingReply !== null}
