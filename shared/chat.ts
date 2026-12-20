@@ -45,6 +45,9 @@ export type ChatStreamEvent =
     }
   | {
       event: "memory-write";
+      // Emitted as soon as a save_memory write lands, so the same round can
+      // emit it more than once; count and labels are cumulative for the round
+      // and the latest event always carries the full list.
       data: { count: number; labels: string[] };
     }
   | {

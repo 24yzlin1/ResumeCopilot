@@ -303,6 +303,35 @@ async function runAgentRound(input: AgentRoundInput): Promise<void> {
     });
   }
 
+  // save_memory writes through the shared store. Diffing ids against the
+  // snapshot lets the client know what was remembered this round; announce as
+  // soon as a write lands so the marker can show while the model is still
+  // generating. Count and labels are cumulative because the client replaces
+  // its list on every memory-write event.
+  const knownMemoryIds = new Set(memoriesBefore.map((memory) => memory.id));
+  const writtenMemories: MemoryRecord[] = [];
+
+  async function announceMemories(): Promise<void> {
+    const memoriesAfter = await readMemories(profile.id);
+    const fresh = memoriesAfter.filter(
+      (memory) => !knownMemoryIds.has(memory.id),
+    );
+
+    if (fresh.length === 0) {
+      return;
+    }
+
+    for (const memory of fresh) {
+      knownMemoryIds.add(memory.id);
+      writtenMemories.push(memory);
+    }
+
+    stream.send("memory-write", {
+      count: writtenMemories.length,
+      labels: writtenMemories.map((memory) => memory.label),
+    });
+  }
+
   try {
     const result = await resumeAgent.stream(toAgentMessages(history), {
       maxSteps: Math.max(1, config.maxSteps),
@@ -380,6 +409,12 @@ async function runAgentRound(input: AgentRoundInput): Promise<void> {
             status: isError ? "error" : "success",
             errorMessage,
           });
+
+          if (!isError && record?.name === "save_memory") {
+            await announceMemories().catch((memoryError: unknown) => {
+              console.error("Failed to announce saved memories", memoryError);
+            });
+          }
           break;
         }
         case "step-finish": {
@@ -417,18 +452,11 @@ async function runAgentRound(input: AgentRoundInput): Promise<void> {
       replyPersisted = true;
     }
 
-    // save_memory writes through the shared store; diffing ids is enough to
-    // tell the client what was remembered during this round.
-    const memoriesAfter = await readMemories(profile.id);
-    const knownIds = new Set(memoriesBefore.map((memory) => memory.id));
-    const written = memoriesAfter.filter((memory) => !knownIds.has(memory.id));
-
-    if (written.length > 0) {
-      stream.send("memory-write", {
-        count: written.length,
-        labels: written.map((memory) => memory.label),
-      });
-    }
+    // Catch any memory write that completed without a save_memory tool-result
+    // chunk (for example when the stream was cut short).
+    await announceMemories().catch((memoryError: unknown) => {
+      console.error("Failed to announce saved memories", memoryError);
+    });
 
     // An aborted stream can end quietly, so trust the signal over the chunk.
     const abortedAfterStream = abortController.signal.aborted;
@@ -466,6 +494,9 @@ async function runAgentRound(input: AgentRoundInput): Promise<void> {
     }
 
     // A cut-short round still counts: tokens already spent are already spent.
+    await announceMemories().catch((memoryError: unknown) => {
+      console.error("Failed to announce saved memories", memoryError);
+    });
     await persistTrace();
     await persistUsage(aborted ? "aborted" : "error", true);
 
