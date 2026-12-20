@@ -9,6 +9,7 @@ export const ERROR_MESSAGE: Record<number, string> = {
   [ResponseCode.CHAT_NOT_FOUND]: "对话不存在",
   [ResponseCode.CONFIG_INVALID]: "配置内容不合法",
   [ResponseCode.INVALID_JSON_BODY]: "请求内容格式错误",
+  [ResponseCode.MODEL_LIST_FAILED]: "拉取模型失败，请检查接口地址和 API Key",
   [ResponseCode.UPLOAD_INVALID_FILE]: "文件无效，请重新选择",
   [ResponseCode.UPLOAD_UNSUPPORTED_TYPE]: "不支持这种文件类型",
   [ResponseCode.UPLOAD_TOO_LARGE]: "文件超过 10MB",

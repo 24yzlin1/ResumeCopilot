@@ -1,5 +1,11 @@
 // Runtime configuration contract shared by the server and the web client.
 
+export interface ProviderModelsInput {
+  provider: string;
+  baseUrl: string;
+  apiKey: string;
+}
+
 export interface RuntimeConfig {
   provider: string;
   baseUrl: string;

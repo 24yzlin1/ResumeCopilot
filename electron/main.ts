@@ -1,4 +1,11 @@
-import { app, BrowserWindow, dialog, Menu, session } from "electron";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  Menu,
+  nativeTheme,
+  session,
+} from "electron";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -60,6 +67,27 @@ function configureDownloads(): void {
   });
 }
 
+function usesWindowControlsOverlay(): boolean {
+  return process.platform === "win32" || process.platform === "linux";
+}
+
+function titleBarOverlayColors(): { color: string; symbolColor: string } {
+  return nativeTheme.shouldUseDarkColors
+    ? { color: "#0a0a0a", symbolColor: "#fafafa" }
+    : { color: "#ffffff", symbolColor: "#171717" };
+}
+
+function syncTitleBarOverlay(window: BrowserWindow): void {
+  if (!usesWindowControlsOverlay()) {
+    return;
+  }
+
+  window.setTitleBarOverlay({
+    ...titleBarOverlayColors(),
+    height: 36,
+  });
+}
+
 function createMainWindow(): BrowserWindow {
   const window = new BrowserWindow({
     width: 1280,
@@ -68,31 +96,24 @@ function createMainWindow(): BrowserWindow {
     autoHideMenuBar: true,
     title: "",
     backgroundColor: "#ffffff",
+    ...(usesWindowControlsOverlay()
+      ? {
+          titleBarStyle: "hidden" as const,
+          titleBarOverlay: {
+            ...titleBarOverlayColors(),
+            height: 36,
+          },
+        }
+      : {}),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      preload: join(__dirname, "preload.cjs"),
     },
   });
 
   return window;
-}
-
-function buildSplashUrl(): string {
-  const html = `<!doctype html>
-<html>
-  <head>
-    <meta charset="utf-8" />
-    <style>
-      html, body { height: 100%; margin: 0; display: grid; place-items: center; background: #ffffff; }
-      .spinner { width: 32px; height: 32px; border: 3px solid #e5e7eb; border-top-color: #111827; border-radius: 50%; animation: spin 0.9s linear infinite; }
-      @keyframes spin { to { transform: rotate(360deg); } }
-    </style>
-  </head>
-  <body><div class="spinner"></div></body>
-</html>`;
-
-  return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 }
 
 async function bootstrap(): Promise<void> {
@@ -113,6 +134,14 @@ async function bootstrap(): Promise<void> {
   const window = createMainWindow();
   mainWindow = window;
 
+  syncTitleBarOverlay(window);
+
+  nativeTheme.on("updated", () => {
+    if (mainWindow !== null) {
+      syncTitleBarOverlay(mainWindow);
+    }
+  });
+
   window.once("ready-to-show", () => {
     window.show();
   });
@@ -123,12 +152,10 @@ async function bootstrap(): Promise<void> {
     }
   });
 
-  await window.loadURL(buildSplashUrl());
-
   const serverModulePath = join(__dirname, "..", "dist-server", "index.cjs");
 
   if (!existsSync(serverModulePath)) {
-    throw new Error(`服务端构建产物不存在：${serverModulePath}`);
+    throw new Error(`Server bundle not found: ${serverModulePath}`);
   }
 
   const { startServer } = (await import(
@@ -194,7 +221,7 @@ if (!app.requestSingleInstanceLock()) {
     .catch((error: unknown) => {
       console.error("Failed to start ResumeCopilot", error);
       dialog.showErrorBox(
-        "启动失败",
+        "Startup Failed",
         error instanceof Error ? error.message : String(error),
       );
       app.quit();

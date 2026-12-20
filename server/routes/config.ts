@@ -9,6 +9,7 @@ import {
   type RuntimeConfig,
 } from "../config-store.js";
 import { sendFailure, sendSuccess } from "../response.js";
+import { fetchProviderModels } from "../provider-models.js";
 
 const apiPrefix = "/api";
 
@@ -81,5 +82,9 @@ export function registerConfigRoutes(app: Express): void {
 
   app.post(`${apiPrefix}/config/reset`, async (_request, response) => {
     sendSuccess(response, await resetRuntimeConfig());
+  });
+
+  app.post(`${apiPrefix}/config/models`, async (request, response) => {
+    sendSuccess(response, await fetchProviderModels(request.body));
   });
 }

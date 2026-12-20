@@ -46,6 +46,3 @@ export async function ensureCurrentProfile(): Promise<ProfileRecord> {
   await writeCurrentProfile(profile);
   return profile;
 }
-
-// TODO(owner B): read/write profile working memory (target role, resume summary, weaknesses).
-// TODO(owner C): persist interview memory writes back to the profile.

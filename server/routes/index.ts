@@ -30,7 +30,4 @@ export function registerApiRoutes(app: Express): void {
   registerConfigRoutes(app);
   registerUploadRoutes(app);
   registerInterviewRoutes(app);
-
-  // Interview engine HTTP routes live in interviews.ts (owner C).
-  // TODO(owner F): walk the demo path manually and report broken interactions.
 }

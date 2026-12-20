@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import {
+    RiCloseLine,
     RiMic2Line,
     RiPictureInPictureExitLine,
     RiPictureInPictureLine,
@@ -31,6 +32,7 @@
 
   import InterviewReview from "./InterviewReview.svelte";
   import InterviewRunner from "./InterviewRunner.svelte";
+  import { push } from "svelte-spa-router";
 
   type ResultTab = "summary" | "answers";
 
@@ -281,17 +283,7 @@
       {#if loading}
         <Skeleton class={["h-4", "w-24"]} />
       {:else if isFinished}
-        <Tabs.Root
-          value={activeResultTab}
-          onValueChange={(value) => {
-            activeResultTab = value === "answers" ? "answers" : "summary";
-          }}
-        >
-          <Tabs.List>
-            <Tabs.Trigger value="summary">分数评价</Tabs.Trigger>
-            <Tabs.Trigger value="answers">回答记录</Tabs.Trigger>
-          </Tabs.List>
-        </Tabs.Root>
+        {record?.targetRole ?? "模拟面试"}
       {:else if ending}
         <Skeleton class={["h-9", "w-44", "rounded-full"]} />
       {:else}
@@ -344,6 +336,25 @@
         >
           结束面试
         </Button>
+      {:else if isFinished}
+        <Tabs.Root
+          value={activeResultTab}
+          onValueChange={(value) => {
+            activeResultTab = value === "answers" ? "answers" : "summary";
+          }}
+        >
+          <Tabs.List>
+            <Tabs.Trigger value="summary">分数评价</Tabs.Trigger>
+            <Tabs.Trigger value="answers">回答记录</Tabs.Trigger>
+          </Tabs.List>
+        </Tabs.Root>
+        <Button
+          variant="secondary"
+          size="icon-sm"
+          onclick={() => push("/interview")}
+        >
+          <RiCloseLine />
+        </Button>
       {/if}
     {/snippet}
   </Page.Header>
@@ -351,7 +362,6 @@
   <Page.Body>
     <Page.Container size="2xl">
       {#if loading}
-        <!-- TODO: 恢复加载面试记录时的加载文字 -->
         <div class={["flex", "flex-col", "gap-6"]}>
           <div
             class={[
@@ -399,53 +409,8 @@
       {:else if isFinished}
         <InterviewReview {record} activeTab={activeResultTab} />
       {:else if ending}
-        <!-- TODO: 恢复生成复盘报告时的加载文字 -->
         <div class={["flex", "flex-col", "gap-6"]}>
-          <Panel.Root>
-            <Panel.Content>
-              <div
-                class={[
-                  "flex",
-                  "flex-col",
-                  "items-center",
-                  "gap-4",
-                  "sm:flex-row",
-                  "sm:gap-6",
-                ]}
-              >
-                <Skeleton
-                  class={[
-                    "aspect-[35/24]",
-                    "w-full",
-                    "max-w-60",
-                    "shrink-0",
-                    "bg-muted-foreground/15",
-                  ]}
-                />
-                <div
-                  class={[
-                    "flex",
-                    "flex-col",
-                    "items-center",
-                    "gap-2",
-                    "sm:items-start",
-                  ]}
-                >
-                  <Skeleton
-                    class={["h-10", "w-24", "bg-muted-foreground/15"]}
-                  />
-                  <Skeleton
-                    class={[
-                      "h-5",
-                      "w-20",
-                      "rounded-full",
-                      "bg-muted-foreground/15",
-                    ]}
-                  />
-                </div>
-              </div>
-            </Panel.Content>
-          </Panel.Root>
+          <Skeleton class={["w-full", "h-49"]} />
           <section class={["flex", "flex-col", "gap-3"]}>
             <div class={["flex", "flex-col", "gap-2"]}>
               <Skeleton class={["h-4", "w-full"]} />

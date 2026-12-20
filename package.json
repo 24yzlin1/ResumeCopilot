@@ -16,7 +16,7 @@
     "build": "vite build",
     "build:web": "vite build",
     "build:server": "esbuild server/index.ts --bundle --platform=node --format=cjs --packages=external --target=node22 --outfile=dist-server/index.cjs --sourcemap",
-    "build:electron": "esbuild electron/main.ts --bundle --platform=node --format=cjs --packages=external --target=node22 --outfile=dist-electron/main.cjs --sourcemap",
+    "build:electron": "esbuild electron/main.ts --bundle --platform=node --format=cjs --packages=external --target=node22 --outfile=dist-electron/main.cjs --sourcemap && esbuild electron/preload.ts --bundle --platform=node --format=cjs --packages=external --target=node22 --outfile=dist-electron/preload.cjs --sourcemap",
     "build:all": "npm run build:web && npm run build:server && npm run build:electron",
     "electron:start": "npm run build:all && electron .",
     "dist": "npm run build:all && electron-builder --win portable",
@@ -28,7 +28,7 @@
     "format:check": "prettier --check ."
   },
   "build": {
-    "appId": "com.resumecopilot.app",
+    "appId": "app.resumecopilot.desktop",
     "productName": "ResumeCopilot",
     "copyright": "",
     "directories": {

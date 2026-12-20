@@ -81,37 +81,9 @@
   <Page.Body>
     <Page.Container>
       {#if loading}
-        <!-- TODO: 恢复面试列表加载时的加载文字 -->
         <div class={["grid", "gap-3", "sm:grid-cols-2"]}>
           {#each skeletonCards as item (item)}
-            <Item.Root
-              variant="muted"
-              class={[
-                "flex",
-                "h-64",
-                "min-w-0",
-                "flex-col",
-                "items-stretch",
-                "overflow-hidden",
-              ]}
-            >
-              <Item.Content class={["min-w-0", "flex-1"]}>
-                <Skeleton class={["h-4", "w-28"]} />
-                <div
-                  class={[
-                    "flex",
-                    "min-h-0",
-                    "flex-1",
-                    "items-center",
-                    "justify-center",
-                    "py-1",
-                  ]}
-                >
-                  <Skeleton class={["aspect-[7/5]", "w-full", "max-w-60"]} />
-                </div>
-                <Skeleton class={["mt-auto", "h-3", "w-24"]} />
-              </Item.Content>
-            </Item.Root>
+            <Skeleton class={["flex", "h-64"]} />
           {/each}
         </div>
       {:else if records.length === 0}

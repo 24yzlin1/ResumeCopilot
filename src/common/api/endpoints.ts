@@ -25,5 +25,6 @@ export const endpoints = {
     `/interviews/${encodePathSegment(interviewId)}/end`,
   config: () => "/config",
   configDefaults: () => "/config/defaults",
+  configModels: () => "/config/models",
   configReset: () => "/config/reset",
 } as const;

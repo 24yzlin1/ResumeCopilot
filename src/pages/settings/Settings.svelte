@@ -1,12 +1,25 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { RiRestartLine, RiSaveLine } from "remixicon-svelte";
+  import {
+    RiDownloadCloud2Line,
+    RiRefreshLine,
+    RiRestartLine,
+    RiSaveLine,
+  } from "remixicon-svelte";
   import { toast } from "svelte-sonner";
 
   import type { RuntimeConfig } from "$shared/config";
   import {
+    builtInProviders,
+    customProviderId,
+    findBuiltInProvider,
+    normalizeProviderId,
+    type BuiltInProvider,
+  } from "$shared/providers";
+  import {
     getConfig,
     getConfigDefaults,
+    listProviderModels,
     resetConfig,
     updateConfig,
   } from "@/common/api/config";
@@ -17,19 +30,144 @@
   import * as Field from "$lib/components/ui/field";
   import { Input } from "$lib/components/ui/input";
   import * as Select from "$lib/components/ui/select";
+  import { Spinner } from "$lib/components/ui/spinner";
   import { Switch } from "$lib/components/ui/switch";
 
   let draft = $state<RuntimeConfig | null>(null);
   let baseline = $state<RuntimeConfig | null>(null);
   let defaults = $state<RuntimeConfig | null>(null);
+  let providerModels = $state<string[]>([]);
+  let loadingModels = $state(false);
   let saving = $state(false);
+  let fetchRequestId = 0;
+
+  const selectedPreset = $derived(
+    draft === null ? undefined : findBuiltInProvider(draft.provider),
+  );
+
+  function normalizeConfig(config: RuntimeConfig): RuntimeConfig {
+    return { ...config, provider: normalizeProviderId(config.provider) };
+  }
+
+  function applyConfig(
+    config: RuntimeConfig,
+    configDefaults?: RuntimeConfig,
+  ): void {
+    fetchRequestId += 1;
+    loadingModels = false;
+
+    const next = normalizeConfig(config);
+
+    draft = { ...next };
+    baseline = { ...next };
+    providerModels = next.model.trim().length > 0 ? [next.model.trim()] : [];
+
+    if (configDefaults !== undefined) {
+      defaults = { ...configDefaults };
+    }
+  }
+
+  function matchesEnvironmentDefaults(preset: BuiltInProvider): boolean {
+    return (
+      defaults !== null && normalizeProviderId(defaults.provider) === preset.id
+    );
+  }
+
+  function handleProviderChange(value: string): void {
+    if (draft === null) {
+      return;
+    }
+
+    const previous = draft.provider;
+    const preset = findBuiltInProvider(value);
+
+    fetchRequestId += 1;
+    loadingModels = false;
+
+    if (preset !== undefined) {
+      const envMatches = matchesEnvironmentDefaults(preset);
+
+      draft.provider = preset.id;
+      draft.baseUrl =
+        envMatches && defaults?.baseUrl.trim()
+          ? defaults.baseUrl.trim()
+          : preset.baseUrl;
+      draft.model =
+        envMatches && defaults?.model.trim()
+          ? defaults.model.trim()
+          : preset.defaultModel;
+
+      if (envMatches && defaults?.apiKey.trim()) {
+        draft.apiKey = defaults.apiKey;
+      } else if (previous !== preset.id) {
+        draft.apiKey = "";
+      }
+
+      providerModels =
+        draft.model.trim().length > 0 ? [draft.model.trim()] : [];
+      return;
+    }
+
+    draft.provider = customProviderId;
+    draft.baseUrl = defaults?.baseUrl ?? "";
+    draft.model = defaults?.model ?? "";
+    draft.apiKey = defaults?.apiKey ?? "";
+    providerModels = draft.model.trim().length > 0 ? [draft.model.trim()] : [];
+  }
+
+  async function fetchModels(): Promise<void> {
+    if (draft === null || loadingModels || selectedPreset === undefined) {
+      return;
+    }
+
+    const baseUrl = draft.baseUrl.trim() || selectedPreset.baseUrl;
+    const token = ++fetchRequestId;
+
+    loadingModels = true;
+
+    try {
+      const models = await listProviderModels({
+        provider: draft.provider,
+        baseUrl,
+        apiKey: draft.apiKey.trim(),
+      });
+
+      if (token !== fetchRequestId || draft === null) {
+        return;
+      }
+
+      if (models.length === 0) {
+        toast.error("未获取到模型列表");
+
+        return;
+      }
+
+      const current = draft.model.trim();
+      providerModels =
+        current.length > 0 && !models.includes(current)
+          ? [current, ...models]
+          : models;
+
+      if (current.length === 0) {
+        draft.model = models[0] ?? "";
+      }
+
+      toast.success(`已获取 ${models.length} 个模型`);
+    } catch (error) {
+      if (token === fetchRequestId) {
+        toast.error(resolveRequestError(error));
+      }
+    } finally {
+      if (token === fetchRequestId) {
+        loadingModels = false;
+      }
+    }
+  }
 
   onMount(() => {
     void Promise.all([getConfig(), getConfigDefaults()])
       .then(([config, configDefaults]) => {
-        draft = { ...config };
-        baseline = { ...config };
-        defaults = { ...configDefaults };
+        applyConfig(config, configDefaults);
       })
       .catch((error: unknown) => toast.error(resolveRequestError(error)));
   });
@@ -65,8 +203,7 @@
     try {
       const next = await updateConfig(update);
 
-      draft = { ...next };
-      baseline = { ...next };
+      applyConfig(next);
       toast.success("已保存");
     } catch (error) {
       toast.error(resolveRequestError(error));
@@ -85,8 +222,7 @@
     try {
       const next = await resetConfig();
 
-      draft = { ...next };
-      baseline = { ...next };
+      applyConfig(next);
       toast.success("已重置");
     } catch (error) {
       toast.error(resolveRequestError(error));
@@ -133,28 +269,88 @@
             <Panel.Content>
               <Field.Group>
                 <Field.Field>
-                  <Field.Label for="config-provider">提供方</Field.Label>
-                  <Input
-                    id="config-provider"
-                    placeholder={defaults?.provider ?? ""}
-                    bind:value={draft.provider}
-                  />
+                  <Field.Label for="config-provider">模型供应商</Field.Label>
+                  <Select.Root
+                    type="single"
+                    value={draft.provider}
+                    onValueChange={handleProviderChange}
+                  >
+                    <Select.Trigger id="config-provider" class={["w-full"]}>
+                      <Select.Value placeholder="选择模型供应商" />
+                    </Select.Trigger>
+                    <Select.Content>
+                      <Select.Group>
+                        {#each builtInProviders as provider (provider.id)}
+                          <Select.Item
+                            value={provider.id}
+                            label={provider.label}
+                          >
+                            {provider.label}
+                          </Select.Item>
+                        {/each}
+                        <Select.Item
+                          value={customProviderId}
+                          label="自定义（跟随 .env）"
+                        >
+                          自定义（跟随 .env）
+                        </Select.Item>
+                      </Select.Group>
+                    </Select.Content>
+                  </Select.Root>
                 </Field.Field>
                 <Field.Field>
                   <Field.Label for="config-base-url">接口地址</Field.Label>
                   <Input
                     id="config-base-url"
                     placeholder={defaults?.baseUrl ?? ""}
+                    disabled={selectedPreset !== undefined}
                     bind:value={draft.baseUrl}
                   />
                 </Field.Field>
                 <Field.Field>
                   <Field.Label for="config-model">模型</Field.Label>
-                  <Input
-                    id="config-model"
-                    placeholder={defaults?.model ?? ""}
-                    bind:value={draft.model}
-                  />
+                  {#if selectedPreset !== undefined}
+                    <div class={["flex", "items-center", "gap-2"]}>
+                      <Select.Root type="single" bind:value={draft.model}>
+                        <Select.Trigger
+                          id="config-model"
+                          class={["min-w-0", "flex-1"]}
+                        >
+                          <Select.Value
+                            placeholder={loadingModels ? "拉取中…" : "选择模型"}
+                          />
+                        </Select.Trigger>
+                        <Select.Content>
+                          <Select.Group>
+                            {#each providerModels as modelId (modelId)}
+                              <Select.Item value={modelId} label={modelId}>
+                                {modelId}
+                              </Select.Item>
+                            {/each}
+                          </Select.Group>
+                        </Select.Content>
+                      </Select.Root>
+                      <Button
+                        variant="secondary"
+                        size="icon-sm"
+                        class={["h-9", "shrink-0"]}
+                        disabled={loadingModels}
+                        onclick={() => void fetchModels()}
+                      >
+                        {#if loadingModels}
+                          <Spinner />
+                        {:else}
+                          <RiDownloadCloud2Line class="size-4" />
+                        {/if}
+                      </Button>
+                    </div>
+                  {:else}
+                    <Input
+                      id="config-model"
+                      placeholder={defaults?.model ?? ""}
+                      bind:value={draft.model}
+                    />
+                  {/if}
                 </Field.Field>
                 <Field.Field>
                   <Field.Label for="config-api-key">API Key</Field.Label>
