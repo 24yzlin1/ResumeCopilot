@@ -31,6 +31,12 @@ export async function updateCurrentProfile(
   });
 }
 
+export async function resetCurrentProfile(): Promise<ProfileRecord> {
+  return request<ProfileRecord>(endpoints.profileReset(), {
+    method: "POST",
+  });
+}
+
 export function profileFileDownloadUrl(fileId: string): string {
   return `${API_BASE_URL}${endpoints.profileFileDownload(fileId)}`;
 }

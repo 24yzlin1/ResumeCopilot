@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { ProfileFileRecord } from "../shared/profile.js";
@@ -49,6 +49,33 @@ export async function readProfileFiles(
   return files
     .filter((file) => file.profileId === profileId)
     .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+}
+
+export async function removeProfileFiles(profileId: string): Promise<void> {
+  const files = await readJsonFile<ProfileFileRecord[]>(filesFilePath(), []);
+  const removed = files.filter((file) => file.profileId === profileId);
+
+  if (removed.length === 0) {
+    return;
+  }
+
+  await Promise.all(
+    removed.flatMap((file) => {
+      const paths = [file.relativePath, file.textRelativePath].filter(
+        (value): value is string =>
+          value !== undefined && value.trim().length > 0,
+      );
+
+      return paths.map((relativePath) =>
+        rm(join(resolveDataDir(), relativePath), { force: true }),
+      );
+    }),
+  );
+
+  await writeJsonFile(
+    filesFilePath(),
+    files.filter((file) => file.profileId !== profileId),
+  );
 }
 
 // Owner B's agent tools call this directly when the assistant produces a file.

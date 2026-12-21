@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { RiEditLine } from "remixicon-svelte";
+  import { onDestroy } from "svelte";
+  import { RiEditLine, RiRestartLine } from "remixicon-svelte";
   import { toast } from "svelte-sonner";
 
   import * as Page from "@/common/components/page";
@@ -8,6 +9,7 @@
   import { profileStore } from "@/common/stores/profile.svelte";
   import { Button } from "$lib/components/ui/button";
   import { Skeleton } from "$lib/components/ui/skeleton";
+  import { Spinner } from "$lib/components/ui/spinner";
   import * as Tabs from "$lib/components/ui/tabs";
 
   import ProfileEditSheet from "./ProfileEditSheet.svelte";
@@ -16,6 +18,10 @@
 
   const skeletonSections = ["我发给 AI", "AI 发给我"];
   const skeletonFiles = [0, 1, 2];
+  const resetRequiredClicks = 3;
+  // Each follow-up click must land within this window or the confirmation resets.
+  const resetConfirmWindowMilliseconds = 3000;
+  const resetToastId = "profile-reset-confirm";
 
   const profile = $derived(profileStore.profile);
   const profileLoading = $derived(
@@ -24,8 +30,91 @@
   );
   let editing = $state(false);
   let activeTab = $state<"profile" | "memory">("profile");
+  let resetting = $state(false);
+  let resetClicks = 0;
+  let resetDeadline = 0;
+  let resetTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function clearResetConfirmation(showTimeout = false): void {
+    if (resetTimer !== undefined) {
+      clearTimeout(resetTimer);
+      resetTimer = undefined;
+    }
+
+    resetClicks = 0;
+    resetDeadline = 0;
+
+    if (showTimeout) {
+      toast.info("重置确认已超时，请重新点击", { id: resetToastId });
+    }
+  }
+
+  function scheduleResetTimeout(): void {
+    if (resetTimer !== undefined) {
+      clearTimeout(resetTimer);
+    }
+
+    resetTimer = setTimeout(() => {
+      clearResetConfirmation(true);
+    }, resetConfirmWindowMilliseconds);
+  }
+
+  async function resetProfile(): Promise<void> {
+    if (resetting) {
+      return;
+    }
+
+    resetting = true;
+
+    try {
+      await profileStore.reset();
+      toast.success("用户信息已重置");
+    } catch (error) {
+      toast.error(resolveRequestError(error));
+    } finally {
+      resetting = false;
+    }
+  }
+
+  function handleResetClick(): void {
+    if (profile === null || resetting) {
+      return;
+    }
+
+    const now = Date.now();
+
+    if (resetClicks > 0 && now > resetDeadline) {
+      resetClicks = 0;
+    }
+
+    resetClicks += 1;
+    resetDeadline = now + resetConfirmWindowMilliseconds;
+
+    if (resetClicks >= resetRequiredClicks) {
+      clearResetConfirmation();
+      toast.dismiss(resetToastId);
+      void resetProfile();
+      return;
+    }
+
+    scheduleResetTimeout();
+
+    toast.warning(
+      `再点击 ${resetRequiredClicks - resetClicks} 次确认重置用户信息`,
+      {
+        id: resetToastId,
+        description: `每次点击需在 ${resetConfirmWindowMilliseconds / 1000} 秒内继续`,
+        duration: resetConfirmWindowMilliseconds,
+      },
+    );
+  }
 
   function handleTabChange(value: string): void {
+    if (resetClicks > 0) {
+      clearResetConfirmation();
+      toast.dismiss(resetToastId);
+    }
+
     activeTab = value === "memory" ? "memory" : "profile";
   }
 
@@ -33,6 +122,10 @@
     if (profileStore.error !== null) {
       toast.error(resolveRequestError(profileStore.error));
     }
+  });
+
+  onDestroy(() => {
+    clearResetConfirmation();
   });
 </script>
 
@@ -50,7 +143,22 @@
       {#if activeTab === "profile"}
         {#if profile !== null}
           <Button
+            variant="secondary"
+            size="icon-sm"
+            aria-label="重置用户信息"
+            title="重置用户信息"
+            disabled={resetting}
+            onclick={handleResetClick}
+          >
+            {#if resetting}
+              <Spinner />
+            {:else}
+              <RiRestartLine class="size-4" />
+            {/if}
+          </Button>
+          <Button
             size="sm"
+            disabled={resetting}
             onclick={() => {
               editing = true;
             }}
@@ -70,7 +178,9 @@
       {#if activeTab === "memory"}
         <ProfileMemoryList />
       {:else if profile !== null}
-        <ProfileInfo {profile} />
+        {#key profile.id}
+          <ProfileInfo {profile} />
+        {/key}
       {:else if profileLoading}
         <div class={["flex", "flex-col", "gap-6"]}>
           <Panel.Root>

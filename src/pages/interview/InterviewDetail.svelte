@@ -58,6 +58,7 @@
   let speechLanguage = $state("zh-CN");
   let ttsEnabled = $state(false);
   let loadedId: string | undefined;
+  let loadToken = 0;
   let recognizer: ReturnType<typeof createSpeechRecognizer> | undefined;
   let speechToken = 0;
   let lastAutoQuestion: string | null = null;
@@ -139,14 +140,24 @@
   }
 
   async function loadRecord(nextId: string): Promise<void> {
+    const token = ++loadToken;
     loading = true;
+    record = null;
 
     try {
-      record = await getInterview(nextId);
+      const nextRecord = await getInterview(nextId);
+
+      if (token === loadToken) {
+        record = nextRecord;
+      }
     } catch (error) {
-      toast.error(resolveRequestError(error));
+      if (token === loadToken) {
+        toast.error(resolveRequestError(error));
+      }
     } finally {
-      loading = false;
+      if (token === loadToken) {
+        loading = false;
+      }
     }
   }
 
@@ -233,7 +244,12 @@
   }
 
   async function handleAnswer(message: string): Promise<void> {
-    if (interviewId === undefined || submitting || isFinished) {
+    if (
+      interviewId === undefined ||
+      record === null ||
+      submitting ||
+      isFinished
+    ) {
       return;
     }
 
@@ -254,7 +270,13 @@
   }
 
   async function finishInterview(): Promise<void> {
-    if (interviewId === undefined || submitting || ending || isFinished) {
+    if (
+      interviewId === undefined ||
+      record === null ||
+      submitting ||
+      ending ||
+      isFinished
+    ) {
       return;
     }
 
@@ -450,7 +472,7 @@
   </Page.Body>
 </Page.Root>
 
-{#if !isFinished && !ending}
+{#if record !== null && !loading && !isFinished && !ending}
   <Composer
     onSend={(message: string) => void handleAnswer(message)}
     bind:voiceMode

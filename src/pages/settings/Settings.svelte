@@ -8,7 +8,10 @@
   } from "remixicon-svelte";
   import { toast } from "svelte-sonner";
 
-  import type { RuntimeConfig } from "$shared/config";
+  import {
+    isValidRuntimeConfigNumber,
+    type RuntimeConfig,
+  } from "$shared/config";
   import {
     builtInProviders,
     customProviderId,
@@ -44,6 +47,21 @@
   const selectedPreset = $derived(
     draft === null ? undefined : findBuiltInProvider(draft.provider),
   );
+  const apiKeyPlaceholder = $derived.by(() => {
+    if (defaults === null || draft === null) {
+      return "未配置";
+    }
+
+    if (defaults.apiKey.trim().length === 0) {
+      return "未配置";
+    }
+
+    const usesEnvironmentKey =
+      draft.provider === customProviderId ||
+      normalizeProviderId(defaults.provider) === draft.provider;
+
+    return usesEnvironmentKey ? "已由 .env 提供" : "未配置";
+  });
 
   function normalizeConfig(config: RuntimeConfig): RuntimeConfig {
     return { ...config, provider: normalizeProviderId(config.provider) };
@@ -187,8 +205,31 @@
     return update;
   }
 
+  function validateDraft(config: RuntimeConfig): string | undefined {
+    if (!isValidRuntimeConfigNumber("temperature", config.temperature)) {
+      return "温度需在 0 到 2 之间";
+    }
+
+    if (!isValidRuntimeConfigNumber("maxSteps", config.maxSteps)) {
+      return "最大步数需为不小于 1 的整数";
+    }
+
+    if (!isValidRuntimeConfigNumber("port", config.port)) {
+      return "端口需为 1 到 65535 的整数";
+    }
+
+    return undefined;
+  }
+
   async function save(): Promise<void> {
     if (draft === null || baseline === null || saving) {
+      return;
+    }
+
+    const invalidMessage = validateDraft(draft);
+
+    if (invalidMessage !== undefined) {
+      toast.error(invalidMessage);
       return;
     }
 
@@ -334,6 +375,8 @@
                         variant="secondary"
                         size="icon-sm"
                         class={["h-9", "shrink-0"]}
+                        aria-label="拉取模型列表"
+                        title="拉取模型列表"
                         disabled={loadingModels}
                         onclick={() => void fetchModels()}
                       >
@@ -358,9 +401,7 @@
                     id="config-api-key"
                     type="password"
                     autocomplete="off"
-                    placeholder={defaults !== null && defaults.apiKey.length > 0
-                      ? "已由 .env 提供"
-                      : "未配置"}
+                    placeholder={apiKeyPlaceholder}
                     bind:value={draft.apiKey}
                   />
                 </Field.Field>

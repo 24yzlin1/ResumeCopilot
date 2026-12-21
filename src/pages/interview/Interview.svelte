@@ -89,7 +89,7 @@
       {:else if records.length === 0}
         <Empty.Root class={["border-none"]}>
           <Empty.Media variant="icon">
-            <RiQuestionLine class="size-5" />
+            <RiQuestionLine />
           </Empty.Media>
           <Empty.Title>还没有面试记录</Empty.Title>
           <Empty.Description>点右上角「新建面试」开始演练</Empty.Description>

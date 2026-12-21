@@ -1,6 +1,7 @@
 import type { ProfileRecord } from "$shared/profile";
 import {
   getCurrentProfile,
+  resetCurrentProfile,
   updateCurrentProfile,
   type ProfileInput,
 } from "../api/profiles";
@@ -32,6 +33,13 @@ class ProfileStore {
 
   async update(input: Partial<ProfileInput>): Promise<ProfileRecord> {
     const profile = await updateCurrentProfile(input);
+
+    this.profile = profile;
+    return profile;
+  }
+
+  async reset(): Promise<ProfileRecord> {
+    const profile = await resetCurrentProfile();
 
     this.profile = profile;
     return profile;

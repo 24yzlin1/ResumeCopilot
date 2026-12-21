@@ -5,7 +5,11 @@ import type {
   ProfileRecord,
 } from "../../shared/profile.js";
 import { ResponseCode } from "../../shared/response.js";
-import { ensureCurrentProfile, writeCurrentProfile } from "../profile-store.js";
+import {
+  ensureCurrentProfile,
+  resetCurrentProfile,
+  writeCurrentProfile,
+} from "../profile-store.js";
 import { sendFailure, sendSuccess } from "../response.js";
 
 const apiPrefix = "/api";
@@ -131,5 +135,9 @@ export function registerProfileRoutes(app: Express): void {
 
     await writeCurrentProfile(updated);
     sendSuccess(response, updated);
+  });
+
+  app.post(`${apiPrefix}/profile/reset`, async (_request, response) => {
+    sendSuccess(response, await resetCurrentProfile());
   });
 }

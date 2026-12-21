@@ -7,6 +7,7 @@
   import { getChatTrace } from "@/common/api/chats";
   import { resolveRequestError } from "@/common/errors";
   import * as Avatar from "$lib/components/ui/avatar";
+  import * as Empty from "$lib/components/ui/empty";
   import * as Item from "$lib/components/ui/item";
   import { Skeleton } from "$lib/components/ui/skeleton";
 
@@ -82,7 +83,17 @@
         </Item.Content>
       </Item.Root>
     {/each}
-  {:else if rounds}
+  {:else if rounds.length === 0}
+    <Empty.Root class={["border-none"]}>
+      <Empty.Media variant="icon">
+        <RiToolsLine class="size-5" />
+      </Empty.Media>
+      <Empty.Title>暂无执行轨迹</Empty.Title>
+      <Empty.Description>
+        发送消息后，工具调用和 AI 输出会记录在这里
+      </Empty.Description>
+    </Empty.Root>
+  {:else}
     {#each rounds as round, index (round.roundId)}
       <Item.Root>
         <Item.Media class={["size-8"]}>

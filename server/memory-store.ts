@@ -49,3 +49,16 @@ export async function saveMemory(
   await operation;
   return memory;
 }
+
+export async function removeProfileMemories(profileId: string): Promise<void> {
+  const operation = pendingWrite.then(async () => {
+    const existing = await readJsonFile<MemoryRecord[]>(memoriesFilePath(), []);
+    const remaining = existing.filter(
+      (memory) => memory.profileId !== profileId,
+    );
+
+    await writeJsonFile(memoriesFilePath(), remaining);
+  });
+  pendingWrite = operation.catch(() => undefined);
+  await operation;
+}

@@ -37,3 +37,16 @@ export async function saveInterview(interview: InterviewRecord): Promise<void> {
   pendingWrite = operation.catch(() => undefined);
   await operation;
 }
+
+export async function removeProfileInterviews(
+  profileId: string,
+): Promise<void> {
+  const operation = pendingWrite.then(async () => {
+    const interviews = await readInterviews();
+    const remaining = interviews.filter((item) => item.profileId !== profileId);
+
+    await writeInterviews(remaining);
+  });
+  pendingWrite = operation.catch(() => undefined);
+  await operation;
+}

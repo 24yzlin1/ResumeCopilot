@@ -469,21 +469,12 @@
       <Page.Container class={["justify-center", "py-16"]}>
         <Empty.Root class={["border-none"]}>
           <Empty.Media variant="icon">
-            <RiChatOffLine class="size-5" />
+            <RiChatOffLine />
           </Empty.Media>
           <Empty.Title>{loadError}</Empty.Title>
           <Empty.Description>
             请检查链接是否正确，或返回首页重新开始一段对话。
           </Empty.Description>
-          <Empty.Content>
-            <Button
-              variant="outline"
-              size="sm"
-              onclick={() => void push("/")}
-            >
-              返回首页
-            </Button>
-          </Empty.Content>
         </Empty.Root>
       </Page.Container>
     {:else if activeTab === "trace"}

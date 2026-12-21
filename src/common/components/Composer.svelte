@@ -162,6 +162,8 @@
       {#if allowAttachments}
         <input
           bind:this={fileInput}
+          id="composer-files"
+          name="files"
           class={["hidden"]}
           type="file"
           multiple
@@ -178,6 +180,8 @@
         </Button>
       {/if}
       <Textarea
+        id="composer-message"
+        name="message"
         class={["min-h-9"]}
         {placeholder}
         bind:value={message}

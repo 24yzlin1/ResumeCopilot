@@ -1,5 +1,6 @@
 import type { Express } from "express";
 
+import { isValidRuntimeConfigNumber } from "../../shared/config.js";
 import { ResponseCode } from "../../shared/response.js";
 import {
   readEnvironmentDefaults,
@@ -45,7 +46,11 @@ function readConfigUpdate(body: unknown): Partial<RuntimeConfig> | undefined {
 
     const value = record[key];
 
-    if (typeof value !== configFieldTypes[key]) {
+    if (
+      typeof value !== configFieldTypes[key] ||
+      ((key === "temperature" || key === "maxSteps" || key === "port") &&
+        !isValidRuntimeConfigNumber(key, value))
+    ) {
       return undefined;
     }
 

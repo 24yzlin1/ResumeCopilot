@@ -11,6 +11,7 @@ export const endpoints = {
   chatStream: (chatId: string) => `/chats/${encodePathSegment(chatId)}/stream`,
   memories: () => "/memories",
   currentProfile: () => "/profile",
+  profileReset: () => "/profile/reset",
   profileFiles: () => "/profile/files",
   profileFileDownload: (fileId: string) =>
     `/profile/files/${encodePathSegment(fileId)}/download`,

@@ -78,7 +78,7 @@
     {/each}
   </div>
 {:else}
-  <Empty.Root>
+  <Empty.Root class={["border-none"]}>
     <Empty.Header>
       <Empty.Media variant="icon">
         <RiBrainLine />

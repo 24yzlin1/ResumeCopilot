@@ -4,6 +4,9 @@ import { join } from "node:path";
 import { generateRandomAlias } from "../shared/alias-generator.js";
 import type { ProfileRecord } from "../shared/profile.js";
 import { readJsonFile, writeJsonFile } from "./json-store.js";
+import { removeProfileInterviews } from "./interview-store.js";
+import { removeProfileMemories } from "./memory-store.js";
+import { removeProfileFiles } from "./profile-file-store.js";
 import { resolveDataDir } from "./resolve-data-dir.js";
 
 function currentProfileFilePath(): string {
@@ -31,6 +34,31 @@ export async function ensureCurrentProfile(): Promise<ProfileRecord> {
   if (existing !== undefined) {
     return existing;
   }
+
+  const now = new Date().toISOString();
+  const profile: ProfileRecord = {
+    id: randomUUID(),
+    name: generateRandomAlias(),
+    targetRole: "",
+    resumeVersion: "",
+    customFields: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  await writeCurrentProfile(profile);
+  return profile;
+}
+
+// Wipe everything tied to the current profile and start fresh with a new id.
+export async function resetCurrentProfile(): Promise<ProfileRecord> {
+  const current = await ensureCurrentProfile();
+
+  await Promise.all([
+    removeProfileInterviews(current.id),
+    removeProfileMemories(current.id),
+    removeProfileFiles(current.id),
+  ]);
 
   const now = new Date().toISOString();
   const profile: ProfileRecord = {
