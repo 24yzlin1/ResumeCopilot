@@ -5,9 +5,10 @@ import type { ProfileRecord } from "../../../shared/profile.js";
 // fixed answer structure, v3 adds the anti-fabrication and evidence rules that
 // the demo path relies on, v4 stops the template from leaking into casual
 // greetings and limits tool calls to actual tasks, v5 adds historical file
-// lookup, and v6 makes downloadable file delivery mandatory when the user asks
-// for a generated/exported resume. Keep every version self-contained so
-// switching is a one-line change.
+// lookup, v6 makes downloadable file delivery mandatory when the user asks
+// for a generated/exported resume, and v7 adds the scope boundary so unrelated
+// requests are refused instead of answered. Keep every version self-contained
+// so switching is a one-line change.
 const promptV1 = [
   "你是简历优化与模拟面试助手。基于用户的求职档案、简历和记忆回答问题；需要修改简历时先说明要改哪一段；不编造用户经历。",
   "回答使用中文，语气克制，直接给结论和建议，不写客套话。",
@@ -51,7 +52,19 @@ const promptV6 = [
   "用户说已上传但 read_resume 找不到时：直接说明档案里目前没有可读取的简历文本，常见原因是文件为 .doc / .wps / 图片或扫描版 PDF、解析失败或上传未完成；请对方在聊天输入框左下角「+」改用 .pdf / .docx / .txt / .md 重新上传（扫描件需先转成可复制文字的 PDF），同时仍按上一条先生成初稿，不要只说「请上传简历」就结束本轮。",
 ].join("\n");
 
-export type ResumePromptVersion = "v1" | "v2" | "v3" | "v4" | "v5" | "v6";
+const promptV7 = [
+  promptV6,
+  "范围边界：只处理简历优化、岗位分析、模拟面试与求职准备相关请求。对天气、写代码、投资、医疗、写作等无关请求，用一两句话说明不在服务范围并引导回简历/面试主题；不给出可执行的替代内容（如代码、投资建议或诊断），也不要调用工具。",
+].join("\n");
+
+export type ResumePromptVersion =
+  | "v1"
+  | "v2"
+  | "v3"
+  | "v4"
+  | "v5"
+  | "v6"
+  | "v7";
 
 const promptVersions: Record<ResumePromptVersion, string> = {
   v1: promptV1,
@@ -60,9 +73,43 @@ const promptVersions: Record<ResumePromptVersion, string> = {
   v4: promptV4,
   v5: promptV5,
   v6: promptV6,
+  v7: promptV7,
 };
 
-export const activeResumePromptVersion: ResumePromptVersion = "v6";
+export const resumePromptVersionList = [
+  "v1",
+  "v2",
+  "v3",
+  "v4",
+  "v5",
+  "v6",
+  "v7",
+] as const satisfies readonly ResumePromptVersion[];
+
+export const resumePromptVersions: Readonly<
+  Record<ResumePromptVersion, string>
+> = promptVersions;
+
+function isResumePromptVersion(value: string): value is ResumePromptVersion {
+  return resumePromptVersionList.some((version) => version === value);
+}
+
+function resolveActivePromptVersion(
+  raw: string | undefined,
+): ResumePromptVersion {
+  const normalized = raw?.trim().toLowerCase();
+
+  if (normalized !== undefined && isResumePromptVersion(normalized)) {
+    return normalized;
+  }
+
+  return "v7";
+}
+
+// RESUME_PROMPT_VERSION lets tests and prompt experiments run one fixed prompt
+// version through the same server; unset (or invalid) falls back to v7.
+export const activeResumePromptVersion: ResumePromptVersion =
+  resolveActivePromptVersion(process.env.RESUME_PROMPT_VERSION);
 
 export const defaultResumeInstructions =
   promptVersions[activeResumePromptVersion];
@@ -129,20 +176,20 @@ function formatAttachments(attachments: ResumePromptAttachment[]): string {
   ].join("\n\n");
 }
 
-// Builds the per-request instructions: static prompt version plus the current
-// profile, this round's attachments and the most recent memories, so the
-// model never has to guess.
-export function buildResumeInstructions(
+export interface BuildResumeInstructionsOptions {
+  referenceMemories: boolean;
+  memoryLimit?: number;
+  attachments?: ResumePromptAttachment[];
+}
+
+export function buildResumeInstructionsForVersion(
+  version: ResumePromptVersion,
   context: ResumePromptContext,
-  options: {
-    referenceMemories: boolean;
-    memoryLimit?: number;
-    attachments?: ResumePromptAttachment[];
-  },
+  options: BuildResumeInstructionsOptions,
 ): string {
   const memoryLimit = options.memoryLimit ?? 8;
   const sections = [
-    promptVersions[activeResumePromptVersion],
+    promptVersions[version],
     `当前求职档案：${formatProfile(context.profile)}`,
   ];
 
@@ -157,4 +204,18 @@ export function buildResumeInstructions(
   );
 
   return sections.join("\n\n");
+}
+
+// Builds the per-request instructions: static prompt version plus the current
+// profile, this round's attachments and the most recent memories, so the
+// model never has to guess.
+export function buildResumeInstructions(
+  context: ResumePromptContext,
+  options: BuildResumeInstructionsOptions,
+): string {
+  return buildResumeInstructionsForVersion(
+    activeResumePromptVersion,
+    context,
+    options,
+  );
 }

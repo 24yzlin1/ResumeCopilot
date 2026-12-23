@@ -6,3 +6,4 @@ release/
 data/
 .env
 *.log
+tests/out/
