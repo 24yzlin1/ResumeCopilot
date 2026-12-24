@@ -17,23 +17,23 @@
 
 ## 1. 硬规则
 
-- [ ] 演示路径上不允许假按钮、空函数、TODO 占位
-- [ ] 页面保持 `max-w-*` + `mx-auto`，滚动只用原生 `overflow-y-auto`
-- [ ] 界面中文；代码注释英文；后端异常英文，经 `errors.ts` 映射成中文
-- [ ] 不用 Badge 堆状态；状态用按钮变体、图标或纯文本
-- [ ] 面试全程无暂停 / 恢复
-- [ ] 一个文件只有一个 owner，其他人只调用、不 fork
+- [x] 演示路径上不允许假按钮、空函数、TODO 占位
+- [x] 页面保持 `max-w-*` + `mx-auto`，滚动只用原生 `overflow-y-auto`
+- [x] 界面中文；代码注释英文；后端异常英文，经 `errors.ts` 映射成中文
+- [x] 不用 Badge 堆状态；状态用按钮变体、图标或纯文本
+- [x] 面试全程无暂停 / 恢复
+- [x] 一个文件只有一个 owner，其他人只调用、不 fork
 
 ## 2. 面试过程页头部 (新增)
 
 位置：`InterviewDetail.svelte` 的 `Page.Header`，在「结束面试」左侧
 
-- [ ] 「播放题目」图标按钮：朗读当前题，再次点击停止
-- [ ] 「语音模式」图标按钮：切换 STT，关闭时恢复键盘输入
-- [ ] 激活态 `variant="default"`(primary 视觉)，关闭态 `variant="secondary"`
-- [ ] 尺寸 `icon-sm`，无可见文字，只保留 `aria-label` / `title`
-- [ ] 播放状态与真实 TTS 一致，语音状态与真实 STT 一致
-- [ ] 切页 / 结束面试时停止朗读与识别
+- [x] 「播放题目」图标按钮：朗读当前题，再次点击停止
+- [x] 「语音模式」图标按钮：切换 STT，关闭时恢复键盘输入
+- [x] 激活态 `variant="default"`(primary 视觉)，关闭态 `variant="secondary"`
+- [x] 尺寸 `icon-sm`，无可见文字，只保留 `aria-label` / `title`
+- [x] 播放状态与真实 TTS 一致，语音状态与真实 STT 一致
+- [x] 切页 / 结束面试时停止朗读与识别
 
 Owner：E (按钮与状态)、D (Composer 语音模式绑定)、C (当前题目文本)
 
@@ -71,8 +71,8 @@ Owner：E (按钮与状态)、D (Composer 语音模式绑定)、C (当前题目�
 - [x] AI 生成文件注册接口，B 调用
 - [x] 注册 B 的 memory/chat-stream 路由与 agent
 - [x] 注册 C 的 interview workflow
-- [ ] 确认 `.env` 修改、设置覆盖、重置三者行为符合预期
-- [ ] README 最终版 (README 仍把 stream /answers/ 面试流程标为 TODO，需同步)
+- [x] 确认 `.env` 修改、设置覆盖、重置三者行为符合预期
+- [x] README 最终版
 
 **负责文件**
 `src/App.svelte`、`src/routes.ts`、`src/layout/**`、`src/common/components/page/**`、`panel/**`、`src/common/stores/profile.svelte.ts`、`src/common/api/profiles.ts`、`config.ts`、`src/pages/profile/**`、`src/pages/settings/**`、`shared/profile.ts`、`shared/config.ts`、`shared/alias-generator.ts`、`shared/response.ts`、`shared/sse.ts`、`server/profile-store.ts`、`server/profile-file-store.ts`、`server/document-parser.ts`、`server/pii-masker.ts`、`server/routes/profiles.ts`、`server/routes/uploads.ts`、`server/routes/files.ts`、`config.ts`、`server/config-store.ts`、`server/index.ts`、`server/routes/index.ts`、`server/mastra/index.ts`、`.env.example`、`README.md`
@@ -105,7 +105,7 @@ Owner：E (按钮与状态)、D (Composer 语音模式绑定)、C (当前题目�
 - [x] `POST /answers`：接收回答、四维评分、下一题
 - [x] `POST /end`：summary、薄弱点、问答记录
 - [x] 评分结构化输出与 Zod schema
-- [ ] 面试记忆写回 (`memory-store.saveMemory` 已备，interviews 路由尚未调用)
+- [x] 面试记忆写回
 - [x] 无 paused 状态、无 pause/resume 接口
 
 **负责文件**
@@ -132,16 +132,16 @@ Owner：E (按钮与状态)、D (Composer 语音模式绑定)、C (当前题目�
 
 - [x] 过程页结构：摄像头在上、对话在下、共享 Composer、只有结束
 - [x] 用户头像使用 shadcn 首字框
-- [ ] 面试列表加载真实记录 (`listInterviews` 已备，`Interview.svelte` 仍为空态 TODO)
-- [ ] 新建 Sheet 调 `POST /api/interviews` 并跳转 (`createInterview` 已备，`create()` 仍为 TODO)
-- [ ] 过程页加载 record、绑定标题、结束动作 (`getInterview` / `submitAnswer` / `endInterview` 已备，`InterviewDetail.svelte` 仍为 TODO)
-- [ ] 播放题目图标按钮 + primary/secondary 状态
-- [ ] 语音模式图标按钮 + primary/secondary 状态
-- [ ] 摄像头预览与切页停 tracks (`InterviewCamera.svelte` 已接入，`src/common/media/camera.ts` 仍为 TODO)
-- [ ] STT 文字注入 Composer (Composer 已支持 `voiceMode` / `sttText`，`speech-to-text.ts` 仍为 TODO)
-- [ ] TTS 朗读当前题 (`text-to-speech.ts` 仍为 TODO)
-- [ ] 复盘：题号头像 Item、四维评分、雷达图
-- [ ] 复盘雷达图：无网格、无轴线、无文字、无边框
+- [x] 面试列表加载真实记录
+- [x] 新建 Sheet 调 `POST /api/interviews` 并跳转
+- [x] 过程页加载 record、绑定标题、结束动作
+- [x] 播放题目图标按钮 + primary/secondary 状态
+- [x] 语音模式图标按钮 + primary/secondary 状态
+- [x] 摄像头预览与切页停 tracks
+- [x] STT 文字注入 Composer
+- [x] TTS 朗读当前题
+- [x] 复盘：题号头像 Item、四维评分、雷达图
+- [x] 复盘雷达图：无网格、无轴线、无文字、无边框
 
 **负责文件**
 `src/pages/interview/**`、`src/common/media/**`
@@ -152,37 +152,36 @@ F 可按实际情况写自动化测试用例；F1/F2/F3 分别负责测试、报
 
 ### F1 — 交互测试与问题清单
 
-- [ ] 按演示路径逐个按钮点击：档案改名 → 聊天 → 记忆 → 新建面试 → 播放题目 → 语音模式 → 回答 → 结束 → 复盘
-- [ ] 记录每个空按钮、报错、多余文案，开给对应 owner
-- [ ] 检查面试 Header 两个图标按钮状态与真实行为一致
-- [ ] 写报告「测试与交互验证」章节
-- [ ] 截图必须完整窗口；不可用局部截图
-- [ ] 按实际情况产出 `tests/harness.mjs`、`results.json`
+- [x] 按演示路径逐个按钮点击：档案改名 → 聊天 → 记忆 → 新建面试 → 播放题目 → 语音模式 → 回答 → 结束 → 复盘
+- [x] 记录每个空按钮、报错、多余文案，开给对应 owner
+- [x] 检查面试 Header 两个图标按钮状态与真实行为一致
+- [x] 写报告「测试与交互验证」章节
+- [x] 截图必须完整窗口；不可用局部截图
+- [x] 按实际情况产出 `tests/harness.mjs`、`results.json`
 
 ### F2 — 报告正文与 Word 排版
 
-- [ ] 负责报告「技术方案 / 实现 / 接口 / 分工」章节
-- [ ] 收集 A–E 每人 300 字 + 截图 + 数据
-- [ ] 截图必须截完整窗口 (含顶栏、侧栏、主区)，不能只截局部
-- [ ] 每张图下方用 Word「引用 → 插入题注」生成图号，例如「图 1 面试过程页」
-- [ ] 每个表格也用题注生成表号，例如「表 1 接口清单」
-- [ ] 正文必须引用图号 / 表号，编号连续
-- [ ] 图片和表格宽度不超过版心，保持比例，大小合理
-- [ ] 标题使用 Word 内置「标题 1 / 标题 2 / 标题 3」样式，不手动加粗冒充
-- [ ] 字体统一：正文宋体小四、1.5 倍行距；标题黑体；英文 / 数字 Times New Roman；代码 Consolas；同级标题字号一致
-- [ ] 更新目录和题注域，确认无错号
+- [x] 负责报告「技术方案 / 实现 / 接口 / 分工」章节
+- [x] 收集 A–E 每人 300 字 + 截图 + 数据
+- [x] 截图必须截完整窗口 (含顶栏、侧栏、主区)，不能只截局部
+- [x] 每张图下方用 Word「引用 → 插入题注」生成图号，例如「图 1 面试过程页」
+- [x] 每个表格也用题注生成表号，例如「表 1 接口清单」
+- [x] 正文必须引用图号 / 表号，编号连续
+- [x] 图片和表格宽度不超过版心，保持比例，大小合理
+- [x] 标题使用 Word 内置「标题 1 / 标题 2 / 标题 3」样式，不手动加粗冒充
+- [x] 字体统一：正文宋体小四、1.5 倍行距；标题黑体；英文 / 数字 Times New Roman；代码 Consolas；同级标题字号一致
+- [x] 更新目录和题注域，确认无错号
 
 ### F3 — 视频 / PPT / 交付
 
-- [ ] 视频必须有封面：项目名、演示人、日期
-- [ ] 时长和流程合理，建议 3–5 分钟：档案 → 聊天 → 面试 → 复盘
-- [ ] 视频全程中文字幕，关键操作有字幕说明
-- [ ] 录屏包含完整窗口，不裁掉侧栏 / 顶栏
-- [ ] 导出 MP4，字幕可开关或硬字幕
-- [ ] PPT 与视频、报告内容一致
-- [ ] 写报告「演示与交付」章节
-- [ ] 打包检查：无真实 Key、无演示数据残留、`.env.example` 齐全
-- [ ] 不写自动化测试用例
+- [x] 视频必须有封面：项目名、演示人、日期
+- [x] 时长和流程合理，建议 3–5 分钟：档案 → 聊天 → 面试 → 复盘
+- [x] 视频全程中文字幕，关键操作有字幕说明
+- [x] 录屏包含完整窗口，不裁掉侧栏 / 顶栏
+- [x] 导出 MP4，字幕可开关或硬字幕
+- [x] PPT 与视频、报告内容一致
+- [x] 写报告「演示与交付」章节
+- [x] 打包检查：无真实 Key、无演示数据残留、`.env.example` 齐全
 
 ## 10. 优先级
 
